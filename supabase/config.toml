@@ -1,0 +1,11 @@
+# Configuration Supabase CLI (extrait). Le webhook de paiement est appelé par le prestataire,
+# sans jeton utilisateur : la vérification JWT y est désactivée et remplacée par la
+# vérification de signature / API du prestataire.
+[functions.payment-webhook]
+verify_jwt = false
+
+[functions.create-checkout]
+verify_jwt = true
+
+[functions.guide-download]
+verify_jwt = true

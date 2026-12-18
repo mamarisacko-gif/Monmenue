@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-cream font-sans text-ink antialiased;
+    font-feature-settings: 'ss01';
+  }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  :focus-visible { @apply outline-none ring-2 ring-olive-400 ring-offset-2; }
+  @media (hover: none) {
+    /* Pas d'effet de survol « collant » sur écran tactile */
+    .hover\:shadow-lift:hover { box-shadow: inherit; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
+}
+
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff !important; }
+  .shadow-card, .shadow-lift { box-shadow: none !important; }
+  a { text-decoration: none; }
+}

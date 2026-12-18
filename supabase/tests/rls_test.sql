@@ -1,0 +1,206 @@
+-- Tests des permissions : chaque bloc échoue (exception) si une règle n'est pas respectée.
+\set ON_ERROR_STOP on
+set client_min_messages = warning;
+
+-- Comptes de test
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-00000000000a', 'alice@test.local', '{"country":"SN","terms_accepted":true,"privacy_accepted":true}'),
+  ('00000000-0000-0000-0000-00000000000b', 'bob@test.local', '{}'),
+  ('00000000-0000-0000-0000-0000000000ad', 'admin@test.local', '{}'),
+  ('00000000-0000-0000-0000-0000000000ed', 'editor@test.local', '{}'),
+  ('00000000-0000-0000-0000-0000000000e1', 'reviewer1@test.local', '{}'),
+  ('00000000-0000-0000-0000-0000000000e2', 'reviewer2@test.local', '{}');
+insert into public.user_roles (user_id, role) values
+  ('00000000-0000-0000-0000-0000000000ad', 'admin'),
+  ('00000000-0000-0000-0000-0000000000ed', 'culinary_editor'),
+  ('00000000-0000-0000-0000-0000000000e1', 'health_reviewer'),
+  ('00000000-0000-0000-0000-0000000000e2', 'health_reviewer');
+
+\o /dev/null
+create or replace function pg_temp.act(uid text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(uid, ''), false);
+end $$;
+
+-- 1. Le déclencheur crée profil, préférences et consentements.
+do $$ begin
+  assert (select country from public.profiles where email = 'alice@test.local') = 'SN', 'profil non créé';
+  assert (select count(*) from public.household_preferences) = 6, 'préférences non créées';
+  assert (select count(*) from public.consent_events where user_id = '00000000-0000-0000-0000-00000000000a') = 2, 'consentements non journalisés';
+end $$;
+
+-- 2. Isolation des données personnelles entre utilisateurs.
+select pg_temp.act('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+insert into public.favorites (user_id, recipe_id) values ('00000000-0000-0000-0000-00000000000a', 'garba');
+insert into public.meal_plans (id, user_id, name, start_date, days, household_size) values ('11111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-00000000000a', 'Semaine', '2027-01-04', 7, 4);
+insert into public.meal_plan_items (plan_id, date, slot, recipe_id) values ('11111111-1111-1111-1111-111111111111', '2027-01-04', 'lunch', 'garba');
+update public.household_preferences set household_size = 6 where user_id = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  begin
+    insert into public.favorites (user_id, recipe_id) values ('00000000-0000-0000-0000-00000000000b', 'garba');
+    raise exception 'ÉCHEC : écriture dans les favoris d''un autre utilisateur';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.user_roles (user_id, role) values ('00000000-0000-0000-0000-00000000000a', 'admin');
+    raise exception 'ÉCHEC : auto-attribution d''un rôle';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.orders (user_id, kind, product_id, amount, currency, status) values ('00000000-0000-0000-0000-00000000000a', 'guide', 'menus-africains-30j', 0, 'XOF', 'paid');
+    raise exception 'ÉCHEC : un client a pu créer une commande payée';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.subscriptions (user_id, tier, current_period_end) values ('00000000-0000-0000-0000-00000000000a', 'family', now() + interval '1 year');
+    raise exception 'ÉCHEC : un client a pu s''attribuer un abonnement';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.household_preferences set household_size = 99 where user_id = '00000000-0000-0000-0000-00000000000a';
+    raise exception 'ÉCHEC : validation serveur de la taille du foyer';
+  exception when check_violation then null; end;
+  begin
+    update public.notification_preferences set channels = '{"email": true}' where user_id = '00000000-0000-0000-0000-00000000000a';
+    raise exception 'ÉCHEC : notification activée sans consentement';
+  exception when check_violation then null; end;
+end $$;
+update public.notification_preferences set consent_given_at = now(), channels = '{"in_app": true, "email": false, "push": false, "whatsapp": false}' where user_id = '00000000-0000-0000-0000-00000000000a';
+reset role;
+
+select pg_temp.act('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  assert (select count(*) from public.favorites) = 0, 'ÉCHEC : Bob voit les favoris d''Alice';
+  assert (select count(*) from public.meal_plans) = 0, 'ÉCHEC : Bob voit les menus d''Alice';
+  assert (select count(*) from public.meal_plan_items) = 0, 'ÉCHEC : Bob voit les repas d''Alice';
+  assert (select count(*) from public.profiles) = 1, 'ÉCHEC : Bob voit d''autres profils';
+  assert (select count(*) from public.household_preferences) = 1, 'ÉCHEC : préférences visibles';
+  -- Offre gratuite : fiches visibles, contenu complet uniquement pour les recettes gratuites.
+  assert (select count(*) from public.recipes) = 60, 'catalogue public incomplet';
+  assert (select count(distinct recipe_id) from public.recipe_steps) = (select count(*) from public.recipes where is_free), 'ÉCHEC : étapes premium visibles par un compte gratuit';
+  assert (select count(*) from public.health_articles) = 0, 'ÉCHEC : brouillons santé visibles par le public';
+end $$;
+reset role;
+
+-- 3. Un abonnement actif (créé côté serveur) débloque le catalogue complet.
+insert into public.subscriptions (user_id, tier, current_period_end) values ('00000000-0000-0000-0000-00000000000b', 'premium', now() + interval '30 days');
+set role authenticated;
+do $$ begin
+  begin
+    perform public.current_tier('00000000-0000-0000-0000-0000000000ad');
+    raise exception 'ÉCHEC : current_tier appelable par un client';
+  exception when insufficient_privilege then null; end;
+  assert (select count(distinct recipe_id) from public.recipe_steps) = 60, 'catalogue complet non débloqué';
+end $$;
+reset role;
+
+-- 4. Anonyme : lecture du catalogue public seulement.
+select pg_temp.act(null);
+set role anon;
+do $$ begin
+  assert (select count(*) from public.recipes) = 60, 'catalogue anonyme';
+  assert (select count(*) from public.profiles) = 0, 'ÉCHEC : profils visibles anonymement';
+  assert (select count(*) from public.orders) = 0, 'ÉCHEC : commandes visibles';
+  begin
+    perform public.export_my_data();
+    raise exception 'ÉCHEC : export anonyme possible';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+-- 5. Éditeur culinaire : recettes oui, santé et utilisateurs non.
+select pg_temp.act('00000000-0000-0000-0000-0000000000ed');
+set role authenticated;
+update public.recipes set description = 'Description relue' where id = 'garba';
+do $$ begin
+  assert (select count(*) from public.health_articles) = 0, 'ÉCHEC : l''éditeur culinaire voit les brouillons santé';
+  begin
+    perform public.admin_list_users();
+    raise exception 'ÉCHEC : l''éditeur liste les utilisateurs';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.plan_offers set price_fcfa = 1 where id = 'premium';
+    if found then raise exception 'ÉCHEC : l''éditeur modifie les tarifs'; end if;
+  end;
+end $$;
+reset role;
+
+-- 6. Circuit éditorial santé.
+select pg_temp.act('00000000-0000-0000-0000-0000000000e1');
+set role authenticated;
+insert into public.health_articles (id, section, title, body, author_name, author_qualification, sources)
+values ('22222222-2222-2222-2222-222222222222', 'equilibre', 'Article test', 'Contenu', 'Relecteur 1', 'Pharmacien', array['OMS']);
+do $$ begin
+  begin
+    update public.health_articles set status = 'published' where id = '22222222-2222-2222-2222-222222222222';
+    raise exception 'ÉCHEC : publication directe sans circuit';
+  exception when raise_exception then
+    if sqlerrm like 'ÉCHEC%' then raise; end if;
+  end;
+  perform public.transition_health_article('22222222-2222-2222-2222-222222222222', 'in_review', 'Prêt');
+  begin
+    perform public.transition_health_article('22222222-2222-2222-2222-222222222222', 'approved', '');
+    raise exception 'ÉCHEC : l''auteur a approuvé son propre article';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.health_articles set body = 'Modifié en révision' where id = '22222222-2222-2222-2222-222222222222';
+    raise exception 'ÉCHEC : modification hors brouillon';
+  exception when raise_exception then
+    if sqlerrm like 'ÉCHEC%' then raise; end if;
+  end;
+end $$;
+reset role;
+
+select pg_temp.act('00000000-0000-0000-0000-0000000000e2');
+set role authenticated;
+do $$ begin
+  begin
+    perform public.transition_health_article('22222222-2222-2222-2222-222222222222', 'published', '');
+    raise exception 'ÉCHEC : publication sans approbation';
+  exception when raise_exception then
+    if sqlerrm like 'ÉCHEC%' then raise; end if;
+  end;
+  perform public.transition_health_article('22222222-2222-2222-2222-222222222222', 'approved', 'Relu');
+  perform public.transition_health_article('22222222-2222-2222-2222-222222222222', 'published', '');
+  assert (select status from public.health_articles where id = '22222222-2222-2222-2222-222222222222') = 'published';
+  assert (select count(*) from public.editorial_reviews where article_id = '22222222-2222-2222-2222-222222222222') = 3, 'historique incomplet';
+end $$;
+reset role;
+
+select pg_temp.act('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  assert (select count(*) from public.health_articles) = 1, 'article publié invisible';
+  assert (select reviewed_at is not null and published_at is not null from public.health_articles), 'dates manquantes';
+end $$;
+reset role;
+
+-- 7. Administrateur : statistiques, rôles, tarifs.
+select pg_temp.act('00000000-0000-0000-0000-0000000000ad');
+set role authenticated;
+update public.plan_offers set price_eur = 2.99 where id = 'premium';
+insert into public.user_roles (user_id, role) values ('00000000-0000-0000-0000-00000000000b', 'culinary_editor');
+do $$ begin
+  assert (public.admin_stats()->>'users')::int = 6, 'stats';
+  assert (select count(*) from public.admin_list_users()) = 6, 'liste utilisateurs';
+end $$;
+reset role;
+
+-- 8. Export et suppression de compte (commandes anonymisées).
+insert into public.orders (user_id, user_email, kind, product_id, amount, currency, status) values ('00000000-0000-0000-0000-00000000000a', 'alice@test.local', 'guide', 'menus-africains-30j', 2500, 'XOF', 'paid');
+select pg_temp.act('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+do $$ declare d jsonb; begin
+  d := public.export_my_data();
+  assert jsonb_array_length(d->'favorites') = 1, 'export favoris';
+  assert jsonb_array_length(d->'meal_plans') = 1, 'export menus';
+  assert jsonb_array_length(d->'orders') = 1, 'export commandes';
+end $$;
+select public.delete_my_account();
+reset role;
+do $$ begin
+  assert not exists (select 1 from public.profiles where email = 'alice@test.local'), 'profil non supprimé';
+  assert not exists (select 1 from public.meal_plans where user_id = '00000000-0000-0000-0000-00000000000a'), 'menus non supprimés';
+  assert (select count(*) from public.orders where user_id is null and user_email is null) = 1, 'commande non anonymisée';
+end $$;
+
+\o
+select 'Tous les tests SQL/RLS sont passés' as resultat;
