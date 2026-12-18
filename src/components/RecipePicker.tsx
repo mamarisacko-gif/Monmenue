@@ -35,12 +35,12 @@ export function RecipePicker({ open, slot, onClose, onPick }: { open: boolean; s
       <ul className="space-y-2">
         {list.map((r) => (
           <li key={r.id}>
-            <button type="button" onClick={() => onPick(r.id)} className="flex w-full items-center gap-3 rounded-2xl bg-white p-2 text-left shadow-card hover:ring-2 hover:ring-olive-300">
+            <button type="button" onClick={() => onPick(r.id)} className="press flex w-full items-center gap-3 rounded-panel bg-white p-2 text-left hover:bg-sand">
               <span className="h-14 w-14 shrink-0 overflow-hidden rounded-xl"><RecipeVisual recipe={r} /></span>
               <span className="min-w-0">
                 <span className="block font-semibold">{r.name}</span>
-                <span className={`text-xs ${totalMinutes(r) > prefs.maxMinutes ? 'text-terra-600' : 'text-ink-500'}`}>
-                  {formatMinutes(totalMinutes(r))}{totalMinutes(r) > prefs.maxMinutes ? ' · dépasse votre temps disponible' : ''} · {r.country}
+                <span className={`tnum text-[13px] ${totalMinutes(r) > prefs.maxMinutes ? 'text-terra-700' : 'text-ink-500'}`}>
+                  {r.country}, {formatMinutes(totalMinutes(r))}{totalMinutes(r) > prefs.maxMinutes ? ', plus long que votre temps disponible' : ''}
                 </span>
               </span>
             </button>

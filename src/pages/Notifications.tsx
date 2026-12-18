@@ -30,7 +30,7 @@ export function useInAppNotifications() {
     const day = app.dailyPlan?.days.find((d) => d.date === today);
     if (day) {
       const names = Object.values(day.meals).map((i) => recipes.find((r) => r.id === i.recipeId)?.name).filter(Boolean);
-      if (names.length) emit('daily_menu', 'Votre menu du jour est prêt', names.join(' · '), '/app');
+      if (names.length) emit('daily_menu', 'Votre menu du jour est prêt', names.join(', '), '/app');
     }
     const lastPlanDay = app.currentPlan?.days.at(-1)?.date;
     if (!lastPlanDay || lastPlanDay < today) {

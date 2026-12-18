@@ -395,13 +395,13 @@ export function AppProviders({ children }: { children: ReactNode }) {
           <UserProvider>{children}</UserProvider>
         </ContentProvider>
       </AuthProvider>
-      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex flex-col items-center gap-2 px-4 md:bottom-6 print:hidden" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6 print:hidden" aria-live="polite">
         {toasts.map((t) => (
           <div
             key={t.id}
             role="status"
-            className={`pointer-events-auto animate-rise rounded-2xl px-4 py-3 text-sm font-medium shadow-lift ${
-              t.tone === 'error' ? 'bg-terra-700 text-white' : t.tone === 'success' ? 'bg-olive-600 text-white' : 'bg-ink text-cream'
+            className={`toast pointer-events-auto max-w-md rounded-full px-5 py-3 text-sm font-medium shadow-float ${
+              t.tone === 'error' ? 'bg-terra-700 text-white' : t.tone === 'success' ? 'bg-olive-800 text-cream' : 'bg-ink text-cream'
             }`}
           >
             {t.message}

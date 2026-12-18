@@ -5,11 +5,11 @@ export default function NotFound() {
     <div className="grid min-h-dvh place-items-center bg-cream px-5 text-center">
       <div className="max-w-sm">
         <Logo className="mx-auto" />
-        <h1 className="mt-8 text-3xl font-extrabold">Page introuvable</h1>
-        <p className="mt-2 text-ink-500">Cette page n’existe pas ou a été déplacée.</p>
+        <h1 className="mt-8 text-title font-extrabold text-olive-800">Page introuvable</h1>
+        <p className="mt-2 text-ink-500">Ce lien ne mène à aucune page de MonMenu. Il a peut-être été mal copié.</p>
         <div className="mt-6 flex justify-center gap-2">
-          <ButtonLink to="/app">Ouvrir l’application</ButtonLink>
-          <ButtonLink to="/" variant="secondary">Accueil</ButtonLink>
+          <ButtonLink to="/app">Ouvrir mon menu</ButtonLink>
+          <ButtonLink to="/" variant="secondary">Page d’accueil</ButtonLink>
         </div>
       </div>
     </div>

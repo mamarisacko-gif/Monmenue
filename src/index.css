@@ -2,30 +2,103 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Socle « app installée » (skill mobile-native) et jetons de mouvement (emil-design-eng / apple-design).
+ */
 @layer base {
+  :root {
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+    color-scheme: light;
+  }
   html {
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    scroll-padding-top: 5rem;
   }
   body {
     @apply bg-cream font-sans text-ink antialiased;
-    font-feature-settings: 'ss01';
+    overscroll-behavior: none;
+    font-optical-sizing: auto;
   }
   h1, h2, h3 { text-wrap: balance; }
   p { text-wrap: pretty; }
-  :focus-visible { @apply outline-none ring-2 ring-olive-400 ring-offset-2; }
-  @media (hover: none) {
-    /* Pas d'effet de survol « collant » sur écran tactile */
-    .hover\:shadow-lift:hover { box-shadow: inherit; }
+
+  /* Pas de zoom iOS au focus : 16 px minimum dans les champs. */
+  input, textarea, select { font-size: 16px; }
+
+  /* Tap immédiat, pas de sélection de texte sur les commandes. */
+  button, a, [role='button'], [role='switch'], [role='tab'], summary, label { touch-action: manipulation; }
+  button, [role='button'], [role='switch'], [role='tab'] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+
+  :focus-visible { @apply outline-none ring-2 ring-olive-500 ring-offset-2 ring-offset-cream; }
+
+  img { color: transparent; }
+}
+
+@layer components {
+  /* Retour à la pression : immédiat, discret, sur tout ce qui se presse. */
+  .press {
+    transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
   }
+  .press:active { transform: scale(0.97); }
+
+  /* Surfaces flottantes translucides (apple-design §12). */
+  .material {
+    background: rgba(250, 247, 239, 0.9);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    backdrop-filter: blur(18px) saturate(170%);
+  }
+
+  /* Le seul moment orchestré (skill choreograph) : apparition du menu du jour. */
+  .stage > * { animation: enter 520ms var(--ease-out) both; animation-delay: var(--d, 0ms); }
+
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  .scrim-bottom { background: linear-gradient(to top, rgba(26, 30, 22, 0.78) 0%, rgba(26, 30, 22, 0.35) 45%, rgba(26, 30, 22, 0) 75%); }
+
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+@keyframes enter {
+  from { opacity: 0; transform: translateY(var(--rise, 14px)); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage > * { animation: fade-only 200ms ease both; animation-delay: 0ms; }
+  .press:active { transform: none; }
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
+@keyframes fade-only { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-transparency: reduce) {
+  .material { background: #FAF7EF; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 @media print {
   @page { margin: 14mm; }
   body { background: #fff !important; }
-  .shadow-card, .shadow-lift { box-shadow: none !important; }
+  .material { background: #fff !important; backdrop-filter: none !important; }
   a { text-decoration: none; }
+}
+
+/* Toasts : entrée par le bas en transition (interruptible), 240 ms ease-out. */
+@layer components {
+  .toast {
+    transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out);
+  }
+  @starting-style {
+    .toast { opacity: 0; transform: translateY(12px) scale(0.98); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @starting-style { .toast { transform: none; } }
 }

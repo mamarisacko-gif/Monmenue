@@ -17,7 +17,7 @@ async function run(name, opts) {
 
   // 1. Landing → onboarding
   await p.goto(BASE);
-  await p.getByRole('link', { name: /Créer mon menu gratuitement/ }).first().click();
+  await p.getByRole('link', { name: /Composer mon menu/ }).first().click();
   await p.getByRole('heading', { level: 1 }).waitFor();
   assert(p.url().includes('#/demarrer'), 'le bouton principal ouvre l’onboarding');
   // Étape 1 : pays = Sénégal
@@ -37,7 +37,7 @@ async function run(name, opts) {
 
   // 2. Remplacer un repas du jour
   const before = s.dailyPlan.days[0].meals.lunch.recipeId;
-  await p.getByRole('button', { name: 'Remplacer le déjeuner' }).first().click();
+  await p.getByRole('button', { name: 'Proposer un autre plat pour le déjeuner' }).first().click();
   await p.waitForTimeout(300);
   s = await state(p);
   assert(s.dailyPlan.days[0].meals.lunch.recipeId !== before, 'remplacement du déjeuner');
@@ -45,22 +45,22 @@ async function run(name, opts) {
   // 3. Menus : générer 7 jours, verrouiller, régénérer
   await p.goto(BASE + '#/app/menus');
   await p.getByRole('button', { name: /^7 jours/ }).click().catch(() => {});
-  await p.getByRole('button', { name: /Générer un nouveau menu/ }).click();
+  await p.getByRole('button', { name: /Composer le menu/ }).click();
   await p.waitForTimeout(400);
   s = await state(p);
   assert(s.currentPlan && s.currentPlan.days.length === 7, 'menu de 7 jours généré');
   const ids = s.currentPlan.days.flatMap((d) => ['breakfast', 'lunch', 'dinner'].map((k) => d.meals[k].recipeId)).filter(Boolean);
   assert(ids.length >= 18, `repas remplis : ${ids.length}/21`);
   const lockedDinner = s.currentPlan.days[0].meals.dinner.recipeId;
-  await p.getByRole('button', { name: 'Verrouiller le dîner' }).first().click();
-  await p.getByRole('button', { name: /Régénérer les repas non verrouillés/ }).click();
+  await p.getByRole('button', { name: 'Garder le dîner lors d’un nouveau menu' }).first().click();
+  await p.getByRole('button', { name: /Changer les autres plats/ }).click();
   await p.waitForTimeout(400);
   s = await state(p);
   assert(s.currentPlan.days[0].meals.dinner.recipeId === lockedDinner && s.currentPlan.days[0].meals.dinner.locked, 'repas verrouillé conservé après régénération');
   await p.screenshot({ path: `${SHOTS}/j-${name}-menus.png`, fullPage: false });
 
   // 4. Liste de courses
-  await p.getByRole('button', { name: /Liste de courses/ }).first().click();
+  await p.getByRole('button', { name: /Faire la liste de courses/ }).first().click();
   await p.waitForURL(/courses/);
   await p.waitForTimeout(300);
   s = await state(p);

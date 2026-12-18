@@ -63,7 +63,7 @@ export function HealthAdmin() {
                 <p className="font-bold">{a.title || 'Sans titre'}</p>
                 <p className="text-xs text-ink-500">
                   {a.authorName || 'Auteur non renseigné'}{a.authorQualification && `, ${a.authorQualification}`}
-                  {a.reviewerName && ` · relu par ${a.reviewerName}`}
+                  {a.reviewerName && `, relu par ${a.reviewerName}`}
                 </p>
               </div>
               <div className="flex gap-1">
@@ -173,7 +173,7 @@ function WorkflowSheet({ article, write, onClose }: { article: HealthArticle; wr
             <ol className="space-y-2 text-sm">
               {reviews.map((r) => (
                 <li key={r.id} className="rounded-xl bg-cream p-3">
-                  <p><strong>{HEALTH_STATUS_LABEL[r.fromStatus]} → {HEALTH_STATUS_LABEL[r.toStatus]}</strong> · {r.actorName}</p>
+                  <p><strong>{HEALTH_STATUS_LABEL[r.fromStatus]} → {HEALTH_STATUS_LABEL[r.toStatus]}</strong>, par {r.actorName}</p>
                   <p className="text-xs text-ink-500">{new Date(r.createdAt).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}</p>
                   {r.comment && <p className="mt-1">{r.comment}</p>}
                 </li>

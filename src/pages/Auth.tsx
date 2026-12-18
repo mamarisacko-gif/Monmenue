@@ -71,8 +71,8 @@ export function Login() {
           {error && <p role="alert" className="text-sm font-semibold text-terra-700">{error}</p>}
           <Button type="submit" className="w-full" disabled={busy}>{busy ? 'Connexion…' : 'Se connecter'}</Button>
           <div className="flex flex-wrap justify-between gap-2 text-sm">
-            <Link to="/mot-de-passe" className="font-semibold text-olive-600">Mot de passe oublié ?</Link>
-            <Link to={`/inscription${params.get('retour') ? `?retour=${encodeURIComponent(back)}` : ''}`} className="font-semibold text-olive-600">Créer un compte</Link>
+            <Link to="/mot-de-passe" className="font-semibold text-olive-700 underline underline-offset-2">Mot de passe oublié ?</Link>
+            <Link to={`/inscription${params.get('retour') ? `?retour=${encodeURIComponent(back)}` : ''}`} className="font-semibold text-olive-700 underline underline-offset-2">Créer un compte</Link>
           </div>
         </form>
       )}
@@ -147,7 +147,7 @@ export function Signup() {
           {error && <p role="alert" className="text-sm font-semibold text-terra-700">{error}</p>}
           <Button type="submit" className="w-full" disabled={busy}>{busy ? 'Création…' : 'Créer mon compte'}</Button>
           <p className="text-center text-sm">
-            Déjà inscrit ? <Link to="/connexion" className="font-semibold text-olive-600">Se connecter</Link>
+            Déjà inscrit ? <Link to="/connexion" className="font-semibold text-olive-700 underline underline-offset-2">Se connecter</Link>
           </p>
         </form>
       )}
@@ -216,7 +216,7 @@ export function PasswordReset() {
           </Field>
           {error && <p role="alert" className="text-sm font-semibold text-terra-700">{error}</p>}
           <Button type="submit" className="w-full" disabled={busy}>Envoyer le lien</Button>
-          <Link to="/connexion" className="block text-center text-sm font-semibold text-olive-600">Retour à la connexion</Link>
+          <Link to="/connexion" className="block text-center text-sm font-semibold text-olive-700 underline underline-offset-2">Retour à la connexion</Link>
         </form>
       )}
     </AuthLayout>

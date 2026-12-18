@@ -4,18 +4,18 @@ import { ArrowLeft, Download, FileText, Check, ShieldCheck, Loader2, Lock, Badge
 import { useApp, useAuth, useContent, useToast } from '../state/AppProvider';
 import { callFunction, isSupabaseConfigured, supabase } from '../lib/supabase';
 import { formatMoney } from '../lib/money';
-import { Badge, Button, Card, DemoBadge, EmptyState, Input, Notice, PageHeader } from '../components/ui';
+import { Badge, Button, Card, DemoBadge, EmptyState, Input, Notice, PageHeader, btn } from '../components/ui';
 import type { Guide, OrderStatus } from '../lib/types';
 
 export function GuideCover({ guide, className = '' }: { guide: Guide; className?: string }) {
   const dark = guide.cover.from !== '#FAF7EF' && guide.cover.from !== '#E3EADD';
   return (
-    <div className={`relative flex aspect-[3/4] flex-col justify-between overflow-hidden rounded-2xl p-5 shadow-lift ${className}`} style={{ background: `linear-gradient(150deg, ${guide.cover.from}, ${guide.cover.to})` }}>
+    <div className={`relative flex aspect-[3/4] flex-col justify-between overflow-hidden rounded-panel p-5 ${className}`} style={{ background: `linear-gradient(150deg, ${guide.cover.from}, ${guide.cover.to})` }}>
       <svg className="absolute -right-10 -top-10 h-44 w-44 opacity-25" viewBox="0 0 100 100" aria-hidden>
         <circle cx="50" cy="50" r="48" fill="none" stroke={guide.cover.accent} strokeWidth="6" />
         <circle cx="50" cy="50" r="30" fill={guide.cover.accent} />
       </svg>
-      <span className={`text-[10px] font-bold uppercase tracking-[.2em] ${dark ? 'text-white/70' : 'text-ink-500'}`}>Guide MonMenu</span>
+      <span className={`text-xs font-semibold ${dark ? 'text-white/75' : 'text-ink-500'}`}>Guide MonMenu</span>
       <div>
         <p className={`text-xl font-extrabold leading-tight ${dark ? 'text-white' : 'text-ink'}`}>{guide.title}</p>
         <span className="mt-3 block h-1 w-10 rounded-full" style={{ background: guide.cover.accent }} />
@@ -34,14 +34,15 @@ export default function Shop() {
   const { zone } = useApp();
   const list = guides.filter((g) => g.published);
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader eyebrow="Boutique" title="Guides pratiques" subtitle="Des guides PDF pour organiser vos repas sur un mois entier, à télécharger après paiement." />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div>
+      <PageHeader title="Guides" subtitle="Des guides PDF pour organiser vos repas sur un mois entier. Le téléchargement s’ouvre après un paiement confirmé." />
+      {!list.length && <EmptyState title="Aucun guide publié pour l’instant">Les guides sont en préparation. Ils apparaîtront ici dès leur publication.</EmptyState>}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
         {list.map((g) => (
-          <Link key={g.id} to={`/app/boutique/${g.id}`} className="group">
-            <GuideCover guide={g} className="transition group-hover:-translate-y-1" />
-            <p className="mt-3 font-bold leading-snug">{g.title}</p>
-            <p className="text-sm font-semibold text-terra-600">{priceLabel(g, zone)}</p>
+          <Link key={g.id} to={`/app/boutique/${g.id}`} className="group block rounded-panel">
+            <GuideCover guide={g} className="press transition-transform duration-300 ease-out group-hover:-translate-y-1" />
+            <p className="mt-3 font-bold leading-snug [overflow-wrap:anywhere]">{g.title}</p>
+            <p className="tnum text-sm font-semibold text-terra-700">{priceLabel(g, zone)}</p>
           </Link>
         ))}
       </div>
@@ -67,7 +68,7 @@ export function GuideDetail() {
       .then(({ data }) => setPaid(Boolean(data?.length)));
   }, [session, g]);
 
-  if (!g) return <EmptyState title="Guide introuvable" />;
+  if (!g) return <EmptyState title="Guide introuvable" action={<Link to="/app/boutique" className={btn('primary')}>Voir les guides</Link>}>Ce lien ne correspond à aucun guide publié.</EmptyState>;
   const included = g.exclusiveFamily && tier === 'family';
   const price = zone === 'europe' ? g.priceEur : currency ? g.priceFcfa : null;
 
@@ -78,7 +79,7 @@ export function GuideDetail() {
     const res = await callFunction<{ redirectUrl: string }>('create-checkout', { kind: 'guide', productId: g.id, promoCode: promo || undefined });
     setBusy(false);
     if (res.data?.redirectUrl) window.location.href = res.data.redirectUrl;
-    else toast(res.error ?? 'Paiement indisponible.', 'error');
+    else toast(res.error ?? 'Le paiement n’a pas pu démarrer. Réessayez dans un instant.', 'error');
   };
 
   const download = async () => {
@@ -86,28 +87,28 @@ export function GuideDetail() {
     const res = await callFunction<{ url: string }>('guide-download', { guideId: g.id });
     setBusy(false);
     if (res.data?.url) window.location.href = res.data.url;
-    else toast(res.error ?? 'Téléchargement indisponible.', 'error');
+    else toast(res.error ?? 'Le téléchargement n’a pas pu démarrer. Réessayez dans un instant.', 'error');
   };
 
   return (
     <div className="mx-auto max-w-5xl">
-      <Link to="/app/boutique" className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-ink-500 hover:text-ink"><ArrowLeft className="h-4 w-4" /> Boutique</Link>
+      <Link to="/app/boutique" className="press -ml-2 mb-3 inline-flex h-11 items-center gap-1 rounded-full px-2 text-sm font-semibold text-ink-500 hover:text-ink"><ArrowLeft className="h-4 w-4" aria-hidden /> Guides</Link>
       <div className="grid gap-8 md:grid-cols-[280px_1fr]">
         <GuideCover guide={g} className="mx-auto w-full max-w-[280px]" />
         <div>
           <Badge tone="olive"><FileText className="h-3 w-3" /> Guide PDF</Badge>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight">{g.title}</h1>
-          <p className="mt-1 text-lg text-ink-500">{g.subtitle}</p>
+          <h1 className="mt-3 text-title font-extrabold text-olive-800">{g.title}</h1>
+          <p className="mt-2 text-lg text-ink-700">{g.subtitle}</p>
           <p className="mt-4 leading-relaxed text-ink-700">{g.description}</p>
           <ul className="mt-4 space-y-2">
-            {g.highlights.map((h) => <li key={h} className="flex gap-2"><Check className="mt-0.5 h-5 w-5 shrink-0 text-olive-500" />{h}</li>)}
+            {g.highlights.map((h) => <li key={h} className="flex gap-2"><Check className="mt-0.5 h-5 w-5 shrink-0 text-olive-500" aria-hidden />{h}</li>)}
           </ul>
 
-          <Card className="mt-6 p-5">
-            <p className="text-3xl font-extrabold">{price === null ? '—' : formatMoney(price, zone === 'europe' ? 'EUR' : 'XOF')}</p>
+          <Card tone="sand" className="mt-6 p-5">
+            <p className="tnum text-3xl font-extrabold">{price === null ? 'Prix à venir' : formatMoney(price, zone === 'europe' ? 'EUR' : 'XOF')}</p>
             {price === null && <p className="text-sm text-ink-500">{zone === 'europe' ? 'Le tarif pour l’Europe sera bientôt disponible.' : 'L’achat n’est pas encore disponible dans votre pays.'}</p>}
             {paid || included ? (
-              <Button className="mt-4 w-full" onClick={download} disabled={busy}>
+              <Button size="lg" className="mt-4 w-full" onClick={download} disabled={busy}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Télécharger le PDF
               </Button>
             ) : !isSupabaseConfigured ? (
@@ -120,8 +121,8 @@ export function GuideDetail() {
             ) : (
               <>
                 <Input value={promo} onChange={(e) => setPromo(e.target.value.toUpperCase())} placeholder="Code promotionnel (facultatif)" className="mt-4" aria-label="Code promotionnel" />
-                <Button variant="accent" className="mt-3 w-full" onClick={buy} disabled={busy || price === null}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} {session ? 'Acheter ce guide' : 'Se connecter pour acheter'}
+                <Button size="lg" variant="accent" className="mt-3 w-full" onClick={buy} disabled={busy || price === null}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} {session ? 'Acheter ce guide' : 'Me connecter pour acheter'}
                 </Button>
               </>
             )}
@@ -134,12 +135,12 @@ export function GuideDetail() {
 
       <section className="mt-10">
         <div className="mb-3 flex items-center gap-2">
-          <h2 className="text-xl font-extrabold">Extrait gratuit</h2>
+          <h2 className="text-2xl font-extrabold text-olive-800">Extrait gratuit</h2>
           {g.extract.isDemo && <DemoBadge label="Extrait de démonstration" />}
         </div>
-        <Card className="p-6">
+        <Card tone="sand" className="p-6">
           <p className="font-bold">{g.extract.title}</p>
-          <p className="mt-3 whitespace-pre-line leading-relaxed text-ink-700">{g.extract.body}</p>
+          <p className="mt-3 max-w-prose whitespace-pre-line leading-relaxed text-ink-700">{g.extract.body}</p>
         </Card>
       </section>
     </div>
@@ -178,11 +179,11 @@ export function PaymentReturn() {
     <div className="mx-auto max-w-lg py-10 text-center">
       {status === null || status === 'pending' ? <Loader2 className="mx-auto h-10 w-10 animate-spin text-olive-500" /> : status === 'paid' ? <BadgeCheck className="mx-auto h-12 w-12 text-olive-500" /> : <Lock className="mx-auto h-10 w-10 text-terra-500" />}
       <h1 className="mt-4 text-2xl font-extrabold">Suivi de votre paiement</h1>
-      <p className="mt-2 text-ink-500">{status === 'unknown' ? 'Commande introuvable.' : status ? STATUS_TEXT[status] : 'Vérification en cours…'}</p>
-      {status === 'paid' && kind?.kind === 'guide' && <Link to={`/app/boutique/${kind.product}`} className="mt-6 inline-block font-semibold text-olive-600">Télécharger mon guide</Link>}
+      <p className="mt-2 text-ink-500">{status === 'unknown' ? 'Nous ne trouvons pas cette commande. Si un montant a été débité, gardez le reçu du prestataire et contactez-nous.' : status ? STATUS_TEXT[status] : 'Vérification auprès du serveur…'}</p>
+      {status === 'paid' && kind?.kind === 'guide' && <Link to={`/app/boutique/${kind.product}`} className={`mt-6 ${btn('primary', 'lg')}`}>Télécharger mon guide</Link>}
       {status === 'paid' && kind?.kind === 'subscription' && (
-        <button type="button" onClick={() => { window.location.hash = '#/app'; window.location.reload(); }} className="mt-6 inline-block font-semibold text-olive-600">
-          Profiter de mon abonnement
+        <button type="button" onClick={() => { window.location.hash = '#/app'; window.location.reload(); }} className={`mt-6 ${btn('primary', 'lg')}`}>
+          Ouvrir MonMenu
         </button>
       )}
     </div>

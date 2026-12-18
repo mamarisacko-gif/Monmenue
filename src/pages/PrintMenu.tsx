@@ -47,7 +47,7 @@ export default function PrintMenu() {
         <header className="mb-6 flex items-end justify-between border-b-2 border-olive-500 pb-4">
           <div>
             <h1 className="text-2xl font-extrabold">{plan.name}</h1>
-            <p className="text-sm text-ink-500">{plan.days.length} jour{plan.days.length > 1 ? 's' : ''} · {plan.householdSize} personne{plan.householdSize > 1 ? 's' : ''}</p>
+            <p className="text-sm text-ink-500">{plan.days.length} jour{plan.days.length > 1 ? 's' : ''}, {plan.householdSize} personne{plan.householdSize > 1 ? 's' : ''}</p>
           </div>
           <Logo />
         </header>
@@ -102,7 +102,7 @@ export default function PrintMenu() {
               return (
                 <div key={id} className="mb-6 break-inside-avoid border-t border-ink/10 pt-4">
                   <h3 className="text-lg font-bold">{r.name}</h3>
-                  <p className="text-xs text-ink-500">{CUISINE_LABEL[r.cuisine]} · {formatMinutes(totalMinutes(r))}</p>
+                  <p className="text-xs text-ink-500">{CUISINE_LABEL[r.cuisine]}, {formatMinutes(totalMinutes(r))}</p>
                   <div className="mt-2 grid gap-4 text-sm sm:grid-cols-[1fr_2fr] print:grid-cols-[1fr_2fr]">
                     <ul>
                       {r.ingredients.filter((i) => !omit.has(i.ingredientId)).map((i) => (

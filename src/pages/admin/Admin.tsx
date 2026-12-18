@@ -319,7 +319,7 @@ function PromotionsAdmin() {
             <Card key={p.id} className="flex items-center justify-between gap-3 p-4">
               <div>
                 <p className="font-mono font-bold">{p.code} <Badge tone={p.active ? 'olive' : 'neutral'}>{p.active ? 'Actif' : 'Inactif'}</Badge></p>
-                <p className="text-sm text-ink-500">−{p.percentOff} % · {p.validUntil ? `jusqu’au ${new Date(p.validUntil).toLocaleDateString('fr-FR')}` : 'sans date de fin'}</p>
+                <p className="text-sm text-ink-500">−{p.percentOff} %, {p.validUntil ? `jusqu’au ${new Date(p.validUntil).toLocaleDateString('fr-FR')}` : 'sans date de fin'}</p>
                 {p.description && <p className="text-sm">{p.description}</p>}
               </div>
               <div className="flex gap-1">

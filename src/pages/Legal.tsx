@@ -121,7 +121,7 @@ export default function Legal() {
             </section>
           ))}
         </div>
-        <nav className="mt-12 flex flex-wrap gap-4 text-sm font-semibold text-olive-600">
+        <nav className="mt-12 flex flex-wrap gap-4 text-sm font-semibold text-olive-700">
           {Object.entries(DOCS).filter(([k]) => k !== page).map(([k, d]) => <Link key={k} to={`/legal/${k}`}>{d.title}</Link>)}
         </nav>
       </main>

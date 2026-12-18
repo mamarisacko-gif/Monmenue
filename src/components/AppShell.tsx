@@ -1,14 +1,14 @@
 import { NavLink, Outlet, Link, useLocation } from 'react-router-dom';
 import { Suspense, useEffect } from 'react';
 import { Home, CalendarDays, BookOpen, ShoppingBasket, HeartPulse, Store, Refrigerator, Heart, User, Shield, Bell, BadgePercent, CloudOff } from 'lucide-react';
-import { Logo } from './ui';
+import { Logo, btn } from './ui';
 import { useApp, useAuth } from '../state/AppProvider';
 import { isStaff } from '../lib/permissions';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useInAppNotifications } from '../pages/Notifications';
 
 const MAIN = [
-  { to: '/app', label: 'Accueil', icon: Home, end: true },
+  { to: '/app', label: 'Aujourd’hui', icon: Home, end: true },
   { to: '/app/menus', label: 'Menus', icon: CalendarDays },
   { to: '/app/recettes', label: 'Recettes', icon: BookOpen },
   { to: '/app/courses', label: 'Courses', icon: ShoppingBasket },
@@ -33,68 +33,66 @@ export function AppShell() {
   return (
     <div className="min-h-dvh bg-cream">
       {!isSupabaseConfigured && (
-        <div className="bg-ink px-4 py-1.5 text-center text-xs text-cream/90 print:hidden">
+        <div className="bg-sand px-4 py-2 text-center text-[13px] text-ink-700 print:hidden" style={{ paddingTop: 'calc(0.5rem + env(safe-area-inset-top, 0px))' }}>
           Version de démonstration : vos données restent sur cet appareil.{' '}
-          <Link to="/app/compte#configuration" className="font-semibold underline underline-offset-2">
+          <Link to="/app/compte#configuration" className="font-semibold text-olive-800 underline underline-offset-2">
             En savoir plus
           </Link>
         </div>
       )}
-      <div className="mx-auto flex max-w-[1400px]">
-        {/* Barre latérale (tablette paysage et ordinateur) */}
-        <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-ink/[.06] px-4 py-6 lg:flex print:hidden">
-          <Link to="/" className="mb-8 px-3">
-            <Logo />
+      <div className="flex">
+        {/* Barre latérale (ordinateur) : surface olive profonde, la région structurelle de l'app. */}
+        <aside className="sticky top-0 hidden h-dvh w-[264px] shrink-0 flex-col bg-olive-800 px-4 py-7 text-cream lg:flex print:hidden">
+          <Link to="/" className="mb-9 px-3" aria-label="Page d’accueil MonMenu">
+            <Logo light />
           </Link>
-          <nav className="flex-1 space-y-1" aria-label="Navigation principale">
+          <nav className="flex-1 space-y-0.5" aria-label="Navigation principale">
             {MAIN.map((l) => (
               <SideLink key={l.to} {...l} />
             ))}
-            <div className="my-4 border-t border-ink/[.06]" />
+            <div className="!my-5 h-px bg-cream/10" />
             {MORE.map((l) => (
               <SideLink key={l.to} {...l} />
             ))}
             {isStaff(roles) && <SideLink to="/admin" label="Administration" icon={Shield} />}
           </nav>
-          <p className="px-3 text-xs text-ink-300">
-            {session ? session.email : 'Mode invité'}
-            {syncStatus === 'error' && ' · synchronisation en attente'}
-          </p>
+          <div className="mt-6 space-y-1 px-3 text-[13px] text-cream/60">
+            <p className="truncate" title={session?.email ?? undefined}>{session ? session.email : 'Sans compte, sur cet appareil'}</p>
+            {syncStatus === 'error' && <p className="text-terra-300">Synchronisation en attente</p>}
+          </div>
         </aside>
 
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-30 flex items-center justify-between border-b border-ink/[.05] bg-cream/85 px-4 py-3 backdrop-blur-md lg:hidden print:hidden">
-            <Link to="/app" aria-label="Accueil MonMenu">
+          <header
+            className="material sticky top-0 z-30 flex items-center justify-between px-4 pb-2.5 lg:hidden print:hidden"
+            style={{ paddingTop: 'calc(0.625rem + env(safe-area-inset-top, 0px))' }}
+          >
+            <Link to="/app" aria-label="MonMenu, menu du jour" className="-my-1 flex h-11 items-center">
               <Logo />
             </Link>
-            <div className="flex items-center gap-1">
-              {syncStatus === 'error' && <CloudOff className="mr-1 h-4 w-4 text-terra-600" aria-label="Synchronisation en attente" />}
-              <Link to="/app/notifications" className="relative rounded-full p-2.5 text-ink-700 hover:bg-ink/5" aria-label={`Notifications${unread ? ` (${unread} non lues)` : ''}`}>
-                <Bell className="h-5 w-5" />
-                {unread > 0 && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-terra-500 ring-2 ring-cream" />}
-              </Link>
-              <Link to="/app/plus" className="rounded-full p-2.5 text-ink-700 hover:bg-ink/5" aria-label="Plus de rubriques">
+            <div className="flex items-center gap-0.5">
+              {syncStatus === 'error' && <CloudOff className="mr-1 h-4 w-4 text-terra-700" aria-label="Synchronisation en attente" />}
+              <BellLink unread={unread} />
+              <Link to="/app/plus" className="press grid h-11 w-11 place-items-center rounded-full text-ink-700 hover:bg-ink/5" aria-label="Plus de rubriques et compte">
                 <User className="h-5 w-5" />
               </Link>
             </div>
           </header>
-          <div className="hidden justify-end px-8 pt-5 lg:flex print:hidden">
-            <Link to="/app/notifications" className="relative rounded-full p-2.5 text-ink-700 hover:bg-ink/5" aria-label={`Notifications${unread ? ` (${unread} non lues)` : ''}`}>
-              <Bell className="h-5 w-5" />
-              {unread > 0 && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-terra-500 ring-2 ring-cream" />}
-            </Link>
+          <div className="hidden justify-end px-10 pt-6 lg:flex print:hidden">
+            <BellLink unread={unread} />
           </div>
-          <main id="contenu" className="px-4 pb-32 pt-5 sm:px-6 lg:px-8 lg:pb-12 lg:pt-2">
-            <Suspense fallback={<div className="grid min-h-[50vh] place-items-center" role="status"><span className="h-8 w-8 animate-spin rounded-full border-[3px] border-olive-200 border-t-olive-500" /><span className="sr-only">Chargement…</span></div>}>
+          <main id="contenu" className="mx-auto max-w-[1180px] px-4 pt-4 sm:px-6 lg:px-10 lg:pb-14 lg:pt-0" style={{ paddingBottom: 'calc(6.5rem + env(safe-area-inset-bottom, 0px))' }}>
+            <Suspense fallback={<div className="min-h-[60vh]" role="status" aria-label="Chargement" />}>
               <Outlet />
             </Suspense>
           </main>
         </div>
       </div>
 
-      {/* Navigation inférieure mobile : 5 onglets */}
+      {/* Barre d'onglets (téléphone et tablette) : matériau translucide, contenu visible dessous. */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/[.06] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden print:hidden"
+        className="material fixed inset-x-0 bottom-0 z-40 shadow-[0_-1px_0_rgba(34,38,31,.06)] lg:hidden print:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         aria-label="Navigation principale"
       >
         <ul className="mx-auto grid max-w-lg grid-cols-5">
@@ -103,14 +101,12 @@ export function AppShell() {
               <NavLink
                 to={to}
                 end={end}
-                className={({ isActive }) =>
-                  `flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold transition ${isActive ? 'text-olive-600' : 'text-ink-500'}`
-                }
+                className={({ isActive }) => `press flex flex-col items-center gap-0.5 pb-2 pt-2.5 text-[11px] font-semibold ${isActive ? 'text-olive-800' : 'text-ink-500'}`}
               >
                 {({ isActive }) => (
                   <>
-                    <span className={`grid h-8 w-12 place-items-center rounded-full transition ${isActive ? 'bg-olive-100' : ''}`}>
-                      <Icon className="h-5 w-5" strokeWidth={isActive ? 2.4 : 2} />
+                    <span className={`grid h-8 w-14 place-items-center rounded-full transition-colors duration-200 ${isActive ? 'bg-olive-100' : ''}`}>
+                      <Icon className="h-[22px] w-[22px]" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden />
                     </span>
                     {label}
                   </>
@@ -124,18 +120,31 @@ export function AppShell() {
   );
 }
 
+function BellLink({ unread }: { unread: number }) {
+  return (
+    <Link
+      to="/app/notifications"
+      className="press relative grid h-11 w-11 place-items-center rounded-full text-ink-700 hover:bg-ink/5"
+      aria-label={`Notifications${unread ? ` (${unread} non lue${unread > 1 ? 's' : ''})` : ''}`}
+    >
+      <Bell className="h-5 w-5" aria-hidden />
+      {unread > 0 && <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-terra-500 ring-2 ring-cream" />}
+    </Link>
+  );
+}
+
 function SideLink({ to, label, icon: Icon, end }: { to: string; label: string; icon: typeof Home; end?: boolean }) {
   return (
     <NavLink
       to={to}
       end={end}
       className={({ isActive }) =>
-        `flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[15px] font-semibold transition ${
-          isActive ? 'bg-olive-500 text-white' : 'text-ink-700 hover:bg-ink/5'
+        `press flex items-center gap-3 rounded-full px-3.5 py-2.5 text-[15px] font-semibold ${
+          isActive ? 'bg-cream text-olive-800' : 'text-cream/80 hover:bg-cream/10 hover:text-cream'
         }`
       }
     >
-      <Icon className="h-5 w-5" />
+      <Icon className="h-5 w-5" aria-hidden />
       {label}
     </NavLink>
   );
@@ -143,19 +152,22 @@ function SideLink({ to, label, icon: Icon, end }: { to: string; label: string; i
 
 export function MoreMenu() {
   const { roles, session } = useAuth();
+  const items = [...MORE, ...(isStaff(roles) ? [{ to: '/admin', label: 'Administration', icon: Shield }] : [])];
   return (
-    <div className="mx-auto max-w-lg space-y-2">
-      <h1 className="mb-4 text-2xl font-extrabold">Plus</h1>
-      {[...MORE, ...(isStaff(roles) ? [{ to: '/admin', label: 'Administration', icon: Shield }] : [])].map(({ to, label, icon: Icon }) => (
-        <Link key={to} to={to} className="flex items-center gap-3 rounded-2xl bg-white p-4 font-semibold shadow-card">
-          <span className="rounded-xl bg-olive-50 p-2 text-olive-600">
-            <Icon className="h-5 w-5" />
-          </span>
-          {label}
-        </Link>
-      ))}
+    <div className="mx-auto max-w-lg">
+      <h1 className="text-title mb-6 text-ink">Plus</h1>
+      <ul className="overflow-hidden rounded-panel bg-white ring-1 ring-ink/[.06]">
+        {items.map(({ to, label, icon: Icon }, i) => (
+          <li key={to} className={i ? 'border-t border-ink/[.06]' : ''}>
+            <Link to={to} className="press flex items-center gap-3.5 px-4 py-3.5 font-semibold text-ink hover:bg-cream">
+              <Icon className="h-5 w-5 text-olive-600" aria-hidden />
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
       {!session && (
-        <Link to="/connexion" className="mt-4 block rounded-2xl bg-olive-500 p-4 text-center font-semibold text-white">
+        <Link to="/connexion" className={btn('primary', 'lg', 'mt-6 w-full')}>
           Se connecter ou créer un compte
         </Link>
       )}

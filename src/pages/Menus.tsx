@@ -8,7 +8,7 @@ import { SLOTS, SLOT_LABEL } from '../data/reference';
 import { addDays, formatDay, newSeed, todayISO } from '../lib/util';
 import { MealCard } from '../components/MealCard';
 import { RecipePicker } from '../components/RecipePicker';
-import { Button, Card, Chip, EmptyState, Field, Input, Notice, PageHeader } from '../components/ui';
+import { Button, Card, Chip, EmptyState, Field, Input, Notice, PageHeader, btn } from '../components/ui';
 import { planToText, shareText, whatsappLink } from '../lib/share';
 import { formatMoney } from '../lib/money';
 import type { MealPlan, MealSlot } from '../lib/types';
@@ -59,7 +59,7 @@ export default function Menus() {
     if (next.saved) app.savePlan(next);
     setIssues(res.issues);
     setVisibleWeeks(1);
-    toast(keepLocks && lockedCount ? `Menu régénéré : ${lockedCount} repas verrouillé(s) conservé(s).` : 'Nouveau menu généré.', 'success');
+    toast(keepLocks && lockedCount ? `Menu mis à jour : ${lockedCount} plat${lockedCount > 1 ? 's' : ''} gardé${lockedCount > 1 ? 's' : ''}.` : 'Menu composé.', 'success');
   };
 
   const share = async () => {
@@ -78,13 +78,13 @@ export default function Menus() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader eyebrow="Planification" title="Mes menus" subtitle="Générez un menu à partir du catalogue, verrouillez les plats qui vous plaisent et régénérez le reste." />
+    <div>
+      <PageHeader title="La semaine" subtitle="Composez un menu, gardez les plats qui vous plaisent et laissez MonMenu proposer le reste." />
 
-      <div className="mb-6 inline-flex rounded-full bg-white p-1 shadow-card print:hidden" role="tablist">
-        <button role="tab" aria-selected={tab === 'current'} onClick={() => setTab('current')} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === 'current' ? 'bg-olive-500 text-white' : 'text-ink-700'}`}>Menu en cours</button>
-        <button role="tab" aria-selected={tab === 'saved'} onClick={() => setTab('saved')} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === 'saved' ? 'bg-olive-500 text-white' : 'text-ink-700'}`}>
-          Enregistrés ({app.savedPlans.length})
+      <div className="mb-6 inline-flex rounded-full bg-sand p-1 print:hidden" role="tablist" aria-label="Menus">
+        <button role="tab" aria-selected={tab === 'current'} onClick={() => setTab('current')} className={`press h-10 rounded-full px-4 text-sm font-semibold transition-colors duration-150 ${tab === 'current' ? 'bg-white text-ink' : 'text-ink-700'}`}>Menu en cours</button>
+        <button role="tab" aria-selected={tab === 'saved'} onClick={() => setTab('saved')} className={`press h-10 rounded-full px-4 text-sm font-semibold transition-colors duration-150 ${tab === 'saved' ? 'bg-white text-ink' : 'text-ink-700'}`}>
+          Enregistrés <span className="tnum">({app.savedPlans.length})</span>
         </button>
       </div>
 
@@ -92,21 +92,21 @@ export default function Menus() {
         <SavedPlans onOpen={(p) => { app.update({ currentPlan: p }); setDays(p.days.length); setStart(p.days[0].date); setTab('current'); }} />
       ) : (
         <>
-          <Card className="mb-6 p-5 sm:p-6 print:hidden">
-            <div className="grid gap-5 md:grid-cols-[auto_auto_1fr]">
+          <Card tone="sand" className="mb-8 p-5 sm:p-6 print:hidden">
+            <div className="grid gap-5 lg:grid-cols-[auto_auto_1fr]">
               <Field label="Durée">
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {DURATIONS.map((d) => (
                     <Chip key={d.days} active={days === d.days} onClick={() => setDays(d.days)}>
-                      {d.label} {!app.has(d.feature) && <Lock className="h-3.5 w-3.5" aria-label="Premium" />}
+                      {d.label} {!app.has(d.feature) && <Lock className="h-3.5 w-3.5" aria-label="Offre Premium" />}
                     </Chip>
                   ))}
                 </div>
               </Field>
               <Field label="À partir du" htmlFor="start">
                 <div className="flex gap-2">
-                  <Input id="start" type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} className="w-auto py-2" />
-                  <Button variant="ghost" size="sm" className="whitespace-nowrap" onClick={() => setStart(nextMonday())}>Lundi prochain</Button>
+                  <Input id="start" type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} className="w-auto" />
+                  <Button variant="ghost" onClick={() => setStart(nextMonday())}>Lundi prochain</Button>
                 </div>
               </Field>
               <Field label="Repas à générer">
@@ -119,23 +119,23 @@ export default function Menus() {
                 </div>
               </Field>
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-ink/[.06] pt-5">
+            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-ink/10 pt-5">
               {allowed ? (
                 <>
-                  <Button onClick={() => generate(false)}><Wand2 className="h-4 w-4" /> Générer un nouveau menu</Button>
+                  <Button size="lg" onClick={() => generate(false)}><Wand2 className="h-5 w-5" aria-hidden /> Composer le menu</Button>
                   {plan && lockedCount > 0 && (
-                    <Button variant="accent" onClick={() => generate(true)}>
-                      <RefreshCw className="h-4 w-4" /> Régénérer les repas non verrouillés
+                    <Button size="lg" variant="accent" onClick={() => generate(true)}>
+                      <RefreshCw className="h-5 w-5" aria-hidden /> Changer les autres plats
                     </Button>
                   )}
                 </>
               ) : (
-                <Link to="/app/offres" className="inline-flex items-center gap-2 rounded-full bg-terra-50 px-4 py-2.5 text-sm font-semibold text-terra-700 ring-1 ring-terra-100">
-                  <Lock className="h-4 w-4" /> La génération sur {duration.label} est incluse dans l’offre Premium
+                <Link to="/app/offres" className="press inline-flex min-h-12 items-center gap-2 rounded-full bg-terra-50 px-4 text-sm font-semibold text-terra-700">
+                  <Lock className="h-4 w-4" aria-hidden /> Les menus sur {duration.label} font partie de Premium : voir les offres
                 </Link>
               )}
               <p className="text-sm text-ink-500">
-                Pour {app.prefs.householdSize} pers. · <Link to="/app/compte" className="font-semibold text-olive-600">modifier mes préférences</Link>
+                Pour {app.prefs.householdSize} personne{app.prefs.householdSize > 1 ? 's' : ''}. <Link to="/app/compte" className="font-semibold text-olive-700 underline underline-offset-2">Modifier mes préférences</Link>
               </p>
             </div>
           </Card>
@@ -149,40 +149,40 @@ export default function Menus() {
           )}
 
           {!plan ? (
-            <EmptyState icon={<Wand2 className="h-6 w-6" />} title="Aucun menu pour le moment">
-              Choisissez une durée puis touchez « Générer un nouveau menu ».
+            <EmptyState icon={<Wand2 className="h-6 w-6" />} title="Pas encore de menu">
+              Choisissez une durée et les repas voulus, puis touchez « Composer le menu ».
             </EmptyState>
           ) : (
             <>
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-extrabold">{plan.name}</h2>
-                  <p className="text-sm text-ink-500">
-                    {plan.householdSize} personne(s) · {lockedCount} repas verrouillé(s){plan.saved ? ' · enregistré' : ''}
+                  <h2 className="text-2xl font-extrabold text-olive-800">{plan.name}</h2>
+                  <p className="tnum text-sm text-ink-500">
+                    Pour {plan.householdSize} personne{plan.householdSize > 1 ? 's' : ''}{lockedCount > 0 ? `, ${lockedCount} plat${lockedCount > 1 ? 's' : ''} gardé${lockedCount > 1 ? 's' : ''}` : ''}{plan.saved ? ', enregistré' : ''}.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 print:hidden">
                   <Button variant="secondary" size="sm" onClick={() => { app.savePlan(plan); app.update({ currentPlan: { ...plan, saved: true } }); toast('Menu enregistré.', 'success'); }}>
-                    <Save className="h-4 w-4" /> {plan.saved ? 'Enregistré' : 'Enregistrer'}
+                    <Save className="h-4 w-4" aria-hidden /> {plan.saved ? 'Enregistré' : 'Enregistrer'}
                   </Button>
                   <Button variant="secondary" size="sm" onClick={() => (app.has('pdf_export') ? nav('/imprimer/menu') : nav('/app/offres'))}>
-                    <Printer className="h-4 w-4" /> Imprimer / PDF {!app.has('pdf_export') && <Lock className="h-3.5 w-3.5" />}
+                    <Printer className="h-4 w-4" aria-hidden /> Imprimer {!app.has('pdf_export') && <Lock className="h-3.5 w-3.5" aria-label="Offre Premium" />}
                   </Button>
-                  <Button variant="secondary" size="sm" onClick={share}><Share2 className="h-4 w-4" /> Partager</Button>
-                  <a href={whatsappLink(planToText(plan, recipeMap))} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-sm font-semibold ring-1 ring-ink/10 hover:bg-cream-100">
-                    <MessageCircle className="h-4 w-4" /> WhatsApp
+                  <Button variant="secondary" size="sm" onClick={share}><Share2 className="h-4 w-4" aria-hidden /> Partager</Button>
+                  <a href={whatsappLink(planToText(plan, recipeMap))} target="_blank" rel="noreferrer" className={btn('secondary', 'sm')}>
+                    <MessageCircle className="h-4 w-4" aria-hidden /> Envoyer sur WhatsApp
                   </a>
-                  <Button size="sm" onClick={makeList}><ShoppingBasket className="h-4 w-4" /> Liste de courses</Button>
+                  <Button size="sm" onClick={makeList}><ShoppingBasket className="h-4 w-4" aria-hidden /> Faire la liste de courses</Button>
                 </div>
               </div>
 
               {report && <BudgetBanner report={report} />}
 
-              <div className="space-y-6">
+              <div className="space-y-8">
                 {plan.days.slice(0, plan.days.length > 7 ? visibleWeeks * 7 : 7).map((d, i) => (
                   <section key={d.date} aria-label={formatDay(d.date)}>
-                    <h3 className="mb-2.5 text-sm font-bold uppercase tracking-wider text-ink-500">{formatDay(d.date)}</h3>
-                    <div className="grid gap-2.5 md:grid-cols-3">
+                    <h3 className="mb-3 text-lg font-bold first-letter:uppercase text-ink">{formatDay(d.date)}</h3>
+                    <div className="grid gap-2 md:grid-cols-3 md:gap-3">
                       {SLOTS.map((s) => (
                         <MealCard
                           key={s}
@@ -200,9 +200,9 @@ export default function Menus() {
                 ))}
               </div>
               {plan.days.length > visibleWeeks * 7 && (
-                <div className="mt-6 text-center">
+                <div className="mt-8">
                   <Button variant="secondary" onClick={() => setVisibleWeeks((w) => w + 1)}>
-                    Afficher la semaine suivante ({Math.min(plan.days.length - visibleWeeks * 7, 7)} jours)
+                    Voir les {Math.min(plan.days.length - visibleWeeks * 7, 7)} jours suivants
                   </Button>
                 </div>
               )}
@@ -228,16 +228,16 @@ export default function Menus() {
 
 function BudgetBanner({ report }: { report: BudgetReport }) {
   return (
-    <div className={`mb-6 flex flex-wrap items-center gap-3 rounded-2xl p-4 text-sm ring-1 ${report.over ? 'bg-terra-50 ring-terra-100' : 'bg-olive-50 ring-olive-200'}`}>
-      {report.over ? <AlertTriangle className="h-5 w-5 text-terra-600" /> : <Wallet className="h-5 w-5 text-olive-600" />}
-      <p className="flex-1">
+    <div className={`mb-8 flex flex-wrap items-start gap-3 rounded-panel p-4 text-sm ${report.over ? 'bg-terra-50' : 'bg-olive-50'}`}>
+      {report.over ? <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-terra-700" aria-hidden /> : <Wallet className="mt-0.5 h-5 w-5 shrink-0 text-olive-600" aria-hidden />}
+      <p className="min-w-0 flex-1 tnum">
         Budget de la période : <strong>{formatMoney(report.periodBudget, report.currency)}</strong>.{' '}
         {report.pricedMeals > 0 ? (
-          <>Coût estimé des {report.pricedMeals} repas chiffrés : <strong>{formatMoney(report.estimated, report.currency)}</strong>{report.over ? ' — au-dessus du budget.' : '.'} </>
+          <>Coût estimé des {report.pricedMeals} repas chiffrés : <strong>{formatMoney(report.estimated, report.currency)}</strong>{report.over ? ', au-dessus du budget.' : '.'} </>
         ) : null}
-        {report.unpricedMeals > 0 && <>{report.unpricedMeals} repas ne peuvent pas être chiffrés faute de prix renseignés. </>}
+        {report.unpricedMeals > 0 && <>{report.unpricedMeals} repas ne {report.unpricedMeals > 1 ? 'peuvent' : 'peut'} pas être chiffré{report.unpricedMeals > 1 ? 's' : ''} : il manque des prix. </>}
       </p>
-      <Link to="/app/compte#prix" className="font-semibold text-olive-700 underline-offset-2 hover:underline">Mes prix</Link>
+      <Link to="/app/compte#prix" className="font-semibold text-olive-700 underline underline-offset-2">Saisir mes prix</Link>
     </div>
   );
 }
@@ -248,20 +248,20 @@ function SavedPlans({ onOpen }: { onOpen: (p: MealPlan) => void }) {
   if (!app.savedPlans.length) {
     return (
       <EmptyState icon={<FolderOpen className="h-6 w-6" />} title="Aucun menu enregistré">
-        Touchez « Enregistrer » sur un menu pour le retrouver ici.
+        Les menus que vous enregistrez restent ici, pour les réutiliser une autre semaine. Touchez « Enregistrer » au-dessus d’un menu.
       </EmptyState>
     );
   }
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {app.savedPlans.map((p) => (
-        <Card key={p.id} className="flex items-center gap-3 p-4">
+        <Card key={p.id} tone="sand" className="flex items-center gap-3 p-4">
           <div className="min-w-0 flex-1">
             <p className="truncate font-bold">{p.name}</p>
-            <p className="text-sm text-ink-500">{p.days.length} jour(s) · {p.householdSize} pers.</p>
+            <p className="tnum text-sm text-ink-500">{p.days.length} jour{p.days.length > 1 ? 's' : ''}, {p.householdSize} personne{p.householdSize > 1 ? 's' : ''}</p>
           </div>
           <Button size="sm" variant="secondary" onClick={() => onOpen(p)}>Ouvrir</Button>
-          <button type="button" aria-label={`Supprimer ${p.name}`} className="rounded-full p-2 text-ink-500 hover:bg-terra-50 hover:text-terra-700" onClick={() => { app.deletePlan(p.id); toast('Menu supprimé.'); }}>
+          <button type="button" aria-label={`Supprimer ${p.name}`} className="press grid h-11 w-11 place-items-center rounded-full text-ink-500 hover:bg-terra-50 hover:text-terra-700" onClick={() => { app.deletePlan(p.id); toast('Menu supprimé.'); }}>
             <Trash2 className="h-4 w-4" />
           </button>
         </Card>

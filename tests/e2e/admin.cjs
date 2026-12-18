@@ -73,7 +73,7 @@ const assert = (c, m) => { if (!c) throw new Error('ÉCHEC: ' + m); console.log(
     await p.waitForTimeout(300);
     await p.goto(BASE + '#/app/menus');
     await p.getByRole('button', { name: /30 jours/ }).click();
-    await p.getByText(/incluse dans l’offre Premium/).first().waitFor();
+    await p.getByText(/font partie de Premium/).first().waitFor();
     assert(true, 'aperçu désactivé : la génération 30 jours est réservée au Premium');
     assert(errors.length === 0, 'aucune erreur JavaScript ' + errors.join('|'));
     console.log('ADMIN OK');

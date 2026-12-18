@@ -10,7 +10,7 @@ import { INGREDIENT_MAP } from '../data/ingredients';
 import { formatMoney, currencySymbol } from '../lib/money';
 import { shareText, whatsappLink } from '../lib/share';
 import { uid } from '../lib/util';
-import { Button, EmptyState, Field, Input, LockedPanel, Notice, PageHeader, Select, Sheet } from '../components/ui';
+import { Button, EmptyState, Field, Input, LockedPanel, Notice, PageHeader, Select, Sheet, btn } from '../components/ui';
 import type { ShelfCategory, ShoppingItem, Unit } from '../lib/types';
 import type { PriceUnit } from '../lib/prices';
 
@@ -33,7 +33,7 @@ export default function Shopping() {
   if (!app.has('shopping_list')) {
     return (
       <div className="mx-auto max-w-3xl">
-        <PageHeader eyebrow="Courses" title="Liste de courses" />
+        <PageHeader title="Courses" />
         <LockedPanel title="La liste de courses intelligente est incluse dans Premium">
           Quantités adaptées à votre foyer, ingrédients fusionnés et classés par rayon, estimation du budget et partage.
         </LockedPanel>
@@ -58,20 +58,19 @@ export default function Shopping() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-3xl">
       <PageHeader
-        eyebrow="Courses"
-        title="Liste de courses"
-        subtitle={list ? `${items.length} article(s) · ${done} dans le panier` : 'Générée automatiquement à partir de votre menu.'}
+        title="Courses"
+        subtitle={list && items.length ? `${done} sur ${items.length} article${items.length > 1 ? 's' : ''} dans le panier` : 'La liste se remplit à partir de votre menu.'}
         actions={
           <>
             {app.currentPlan && (
               <Button variant="secondary" size="sm" onClick={() => { build(app.currentPlan!); toast('Liste mise à jour depuis votre menu.', 'success'); }}>
-                <RefreshCw className="h-4 w-4" /> {list ? 'Mettre à jour' : 'Générer'} depuis le menu
+                <RefreshCw className="h-4 w-4" aria-hidden /> {list ? 'Mettre à jour depuis le menu' : 'Remplir depuis le menu'}
               </Button>
             )}
             <Button size="sm" onClick={() => setEditing({ id: 'new', label: '', category: 'legumes', quantity: null, unit: null, checked: false, manual: true })}>
-              <Plus className="h-4 w-4" /> Ajouter
+              <Plus className="h-4 w-4" aria-hidden /> Ajouter un article
             </Button>
           </>
         }
@@ -80,60 +79,62 @@ export default function Shopping() {
       {!list || !items.length ? (
         <EmptyState
           icon={<ShoppingBasket className="h-6 w-6" />}
-          title="Votre liste est vide"
-          action={app.currentPlan ? <Button onClick={() => build(app.currentPlan!)}>Générer depuis « {app.currentPlan.name} »</Button> : <Link to="/app/menus" className="font-semibold text-olive-600">Créer d’abord un menu</Link>}
+          title="Liste vide pour l’instant"
+          action={app.currentPlan ? <Button onClick={() => build(app.currentPlan!)}>Remplir depuis mon menu</Button> : <Link to="/app/menus" className={btn('primary')}>Composer un menu</Link>}
         >
-          Les ingrédients de votre menu seront additionnés, adaptés à {app.prefs.householdSize} personne(s) et classés par rayon.
+          MonMenu additionne les ingrédients de votre menu, les adapte à {app.prefs.householdSize} personne{app.prefs.householdSize > 1 ? 's' : ''} et les range par rayon.
         </EmptyState>
       ) : (
         <>
-          <div className="mb-5 h-2 overflow-hidden rounded-full bg-white shadow-inner print:hidden" aria-hidden>
-            <div className="h-full rounded-full bg-olive-500 transition-all" style={{ width: `${(done / items.length) * 100}%` }} />
+          <div className="mb-6 h-2 overflow-hidden rounded-full bg-sand print:hidden" aria-hidden>
+            <div className="h-full origin-left rounded-full bg-olive-500 transition-transform duration-300 ease-out" style={{ transform: `scaleX(${done / items.length})` }} />
           </div>
 
           {budget && (
-            <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 text-sm shadow-card">
-              <Wallet className="h-5 w-5 text-olive-600" />
+            <div className="mb-6 flex items-start gap-3 rounded-panel bg-sand p-4 text-sm">
+              <Wallet className="mt-0.5 h-5 w-5 shrink-0 text-olive-600" aria-hidden />
               {budget.priced > 0 ? (
-                <p className="flex-1">
-                  Estimation : <strong>{formatMoney(budget.total, app.currency!)}</strong> · reste à acheter <strong>{formatMoney(budget.remainingToBuy, app.currency!)}</strong>
-                  {budget.unpriced > 0 && <span className="text-ink-500"> · {budget.unpriced} article(s) sans prix</span>}
+                <p className="tnum min-w-0 flex-1">
+                  Estimation avec vos prix : <strong>{formatMoney(budget.total, app.currency!)}</strong>. Reste à acheter : <strong>{formatMoney(budget.remainingToBuy, app.currency!)}</strong>.
+                  {budget.unpriced > 0 && <span className="text-ink-500"> {budget.unpriced} article{budget.unpriced > 1 ? 's' : ''} sans prix.</span>}
                 </p>
               ) : (
-                <p className="flex-1 text-ink-500">Saisissez le prix d’un article (icône crayon) pour estimer le coût de vos courses. Aucun prix n’est fourni par défaut.</p>
+                <p className="min-w-0 flex-1 text-ink-700">Pour estimer le coût, touchez le crayon d’un article et indiquez le prix que vous payez. MonMenu ne fournit aucun prix par défaut.</p>
               )}
             </div>
           )}
-          {!app.currency && <Notice className="mb-5">L’estimation du budget est disponible en FCFA et en euros. Votre pays utilise une autre devise.</Notice>}
+          {!app.currency && <Notice className="mb-6">L’estimation du coût fonctionne en FCFA et en euros. La devise de votre pays n’est pas encore prise en charge.</Notice>}
 
-          <div className="space-y-6">
+          <div className="space-y-7">
             {groups.map((g) => (
               <section key={g.category} aria-labelledby={`shelf-${g.category}`}>
-                <h2 id={`shelf-${g.category}`} className="mb-2 text-xs font-bold uppercase tracking-[.12em] text-ink-500">{SHELF_LABEL[g.category]}</h2>
-                <ul className="divide-y divide-ink/[.05] overflow-hidden rounded-3xl bg-white shadow-card">
+                <h2 id={`shelf-${g.category}`} className="mb-2 flex items-baseline justify-between text-base font-bold text-olive-800">{SHELF_LABEL[g.category]}<span className="tnum text-sm font-medium text-ink-500">{g.items.filter((x) => !x.checked).length}</span></h2>
+                <ul className="divide-y divide-ink/[.07] overflow-hidden rounded-panel bg-white">
                   {g.items.map((it) => (
-                    <li key={it.id} className="flex items-center gap-3 px-4 py-3">
+                    <li key={it.id} className="flex items-center gap-1 py-1 pl-1 pr-1">
                       <button
                         type="button"
                         role="checkbox"
                         aria-checked={it.checked}
                         aria-label={`${it.label} ${it.checked ? 'acheté' : 'à acheter'}`}
                         onClick={() => setItems(items.map((x) => (x.id === it.id ? { ...x, checked: !x.checked } : x)))}
-                        className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ring-2 transition ${it.checked ? 'bg-olive-500 ring-olive-500 text-white' : 'ring-ink/20'}`}
+                        className="press grid h-11 w-11 shrink-0 place-items-center rounded-full"
                       >
-                        {it.checked && <Check className="h-4 w-4" strokeWidth={3} />}
+                        <span className={`grid h-6 w-6 place-items-center rounded-full ring-2 transition-colors duration-150 ${it.checked ? 'bg-olive-500 text-white ring-olive-500' : 'ring-ink/25'}`}>
+                          {it.checked && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />}
+                        </span>
                       </button>
-                      <div className={`min-w-0 flex-1 ${it.checked ? 'text-ink-300 line-through' : ''}`}>
-                        <p className="font-medium">{it.label}</p>
+                      <div className={`min-w-0 flex-1 py-2 ${it.checked ? 'text-ink-500 line-through' : ''}`}>
+                        <p className="font-medium [overflow-wrap:anywhere]">{it.label}</p>
                         {it.quantity !== null && it.unit && (
-                          <p className="text-sm text-ink-500">{formatQuantity(it.quantity, it.unit)}{it.edited ? ' · modifié' : ''}</p>
+                          <p className="tnum text-sm text-ink-500">{formatQuantity(it.quantity, it.unit)}{it.edited ? ' (modifié)' : ''}</p>
                         )}
                       </div>
-                      <button type="button" onClick={() => setEditing(it)} className="rounded-full p-2 text-ink-500 hover:bg-ink/5 print:hidden" aria-label={`Modifier ${it.label}`}>
-                        <Pencil className="h-4 w-4" />
+                      <button type="button" onClick={() => setEditing(it)} className="press grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-500 hover:bg-sand print:hidden" aria-label={`Modifier ${it.label}`}>
+                        <Pencil className="h-4 w-4" aria-hidden />
                       </button>
-                      <button type="button" onClick={() => setItems(items.filter((x) => x.id !== it.id), it.key)} className="rounded-full p-2 text-ink-500 hover:bg-terra-50 hover:text-terra-700 print:hidden" aria-label={`Supprimer ${it.label}`}>
-                        <Trash2 className="h-4 w-4" />
+                      <button type="button" onClick={() => setItems(items.filter((x) => x.id !== it.id), it.key)} className="press grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-500 hover:bg-terra-50 hover:text-terra-700 print:hidden" aria-label={`Retirer ${it.label} de la liste`}>
+                        <Trash2 className="h-4 w-4" aria-hidden />
                       </button>
                     </li>
                   ))}
@@ -143,11 +144,11 @@ export default function Shopping() {
           </div>
 
           <div className="mt-8 flex flex-wrap gap-2 print:hidden">
-            <Button variant="secondary" onClick={share}><Share2 className="h-4 w-4" /> Partager</Button>
-            <a href={whatsappLink(listToText(items))} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 font-semibold ring-1 ring-ink/10 hover:bg-cream-100">
-              <MessageCircle className="h-4 w-4" /> WhatsApp
+            <Button variant="secondary" onClick={share}><Share2 className="h-4 w-4" aria-hidden /> Partager</Button>
+            <a href={whatsappLink(listToText(items))} target="_blank" rel="noreferrer" className={btn('secondary')}>
+              <MessageCircle className="h-4 w-4" aria-hidden /> Envoyer sur WhatsApp
             </a>
-            <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /> Imprimer</Button>
+            <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" aria-hidden /> Imprimer</Button>
             {done > 0 && <Button variant="ghost" onClick={() => setItems(items.filter((i) => !i.checked))}>Retirer les articles achetés</Button>}
           </div>
         </>
@@ -195,11 +196,11 @@ function EditItem({ item, onClose, onSave }: { item: ShoppingItem; onClose: () =
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Quantité" htmlFor="it-qty">
-            <Input id="it-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="—" />
+            <Input id="it-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="Facultatif" />
           </Field>
           <Field label="Unité" htmlFor="it-unit">
             <Select id="it-unit" value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
-              <option value="">—</option>
+              <option value="">Sans unité</option>
               {EDIT_UNITS.map((u) => <option key={u} value={u}>{u === 'piece' ? 'pièce(s)' : UNIT_INFO[u].label}</option>)}
             </Select>
           </Field>

@@ -17,8 +17,8 @@ export default function Offers() {
 
   const price = (o: PlanOffer) => {
     if (o.id === 'free') return app.zone === 'europe' ? '0 €' : '0 FCFA';
-    if (app.zone === 'europe') return o.priceEur === null ? null : `${formatMoney(o.priceEur, 'EUR')} / mois`;
-    return `${formatMoney(o.priceFcfa, app.currency === 'XAF' ? 'XAF' : 'XOF')} / mois`;
+    if (app.zone === 'europe') return o.priceEur === null ? null : formatMoney(o.priceEur, 'EUR');
+    return formatMoney(o.priceFcfa, app.currency === 'XAF' ? 'XAF' : 'XOF');
   };
 
   const subscribe = async (o: PlanOffer) => {
@@ -27,12 +27,12 @@ export default function Offers() {
     const res = await callFunction<{ redirectUrl: string }>('create-checkout', { kind: 'subscription', productId: o.id });
     setBusy(null);
     if (res.data?.redirectUrl) window.location.href = res.data.redirectUrl;
-    else toast(res.error ?? 'Paiement indisponible.', 'error');
+    else toast(res.error ?? 'Le paiement n’a pas pu démarrer. Réessayez dans un instant.', 'error');
   };
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader eyebrow="Abonnements" title="Choisissez votre offre" subtitle="Paiement mensuel, sans engagement. Votre abonnement couvre 30 jours à compter du paiement confirmé." />
+    <div>
+      <PageHeader title="Offres" subtitle="Paiement au mois, sans engagement. L’abonnement couvre 30 jours à partir de la confirmation du paiement." />
       {app.previewUnlock && (
         <Notice tone="warn" className="mb-6" title="Aperçu de lancement">
           Toutes les fonctionnalités Premium et Famille sont actuellement débloquées à titre de démonstration. Ce réglage est géré par l’administrateur.
@@ -41,32 +41,32 @@ export default function Offers() {
       {app.zone === 'other' && (
         <Notice className="mb-6">Les tarifs de votre pays ne sont pas encore définis. Les prix ci-dessous sont ceux de la zone FCFA, à titre indicatif.</Notice>
       )}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3">
         {offers.map((o) => {
           const current = app.tier === o.id;
           const p = price(o);
           return (
-            <div key={o.id} className={`flex flex-col rounded-3xl p-7 ${o.id === 'premium' ? 'bg-olive-500 text-white shadow-lift' : 'bg-white shadow-card'}`}>
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-bold uppercase tracking-wider opacity-80">{o.name}</p>
+            <div key={o.id} className={`flex flex-col rounded-photo p-6 sm:p-7 ${o.id === 'premium' ? 'bg-olive-800 text-cream' : o.id === 'free' ? 'bg-white' : 'bg-sand'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-bold">{o.name}</h2>
                 {current && <Badge tone={o.id === 'premium' ? 'terra' : 'olive'}>Offre actuelle</Badge>}
               </div>
-              <p className="mt-2 text-3xl font-extrabold">{p ?? 'Bientôt'}</p>
-              {p === null && <p className="text-sm opacity-80">Tarif Europe en cours de définition</p>}
-              <p className={`mt-3 ${o.id === 'premium' ? 'text-white/90' : 'text-ink-500'}`}>{o.tagline}</p>
+              <p className="tnum mt-3 text-4xl font-extrabold tracking-tight">{p ?? 'Bientôt'}</p>
+              <p className={`text-sm ${o.id === 'premium' ? 'text-cream/80' : 'text-ink-500'}`}>{p === null ? 'Tarif Europe en cours de définition' : o.id === 'free' ? 'pour toujours' : 'par mois'}</p>
+              <p className={`mt-4 ${o.id === 'premium' ? 'text-cream/90' : 'text-ink-700'}`}>{o.tagline}</p>
               <ul className="mt-5 flex-1 space-y-2.5">
                 {o.features.map((f) => (
-                  <li key={f} className="flex gap-2"><Check className={`mt-0.5 h-5 w-5 shrink-0 ${o.id === 'premium' ? 'text-terra-100' : 'text-olive-500'}`} />{f}</li>
+                  <li key={f} className="flex gap-2"><Check className={`mt-0.5 h-5 w-5 shrink-0 ${o.id === 'premium' ? 'text-terra-300' : 'text-olive-500'}`} aria-hidden />{f}</li>
                 ))}
               </ul>
               {o.id !== 'free' && !current && (
                 isSupabaseConfigured ? (
-                  <Button variant={o.id === 'premium' ? 'accent' : 'primary'} className="mt-6 w-full" disabled={busy !== null || p === null} onClick={() => subscribe(o)}>
-                    {busy === o.id && <Loader2 className="h-4 w-4 animate-spin" />} {session ? `Passer à ${o.name}` : 'Se connecter pour s’abonner'}
+                  <Button size="lg" variant={o.id === 'premium' ? 'accent' : 'primary'} className="mt-6 w-full" disabled={busy !== null || p === null} onClick={() => subscribe(o)}>
+                    {busy === o.id && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} {session ? `Passer à ${o.name}` : 'Me connecter pour m’abonner'}
                   </Button>
                 ) : (
-                  <p className={`mt-6 rounded-2xl p-3 text-sm ${o.id === 'premium' ? 'bg-white/15' : 'bg-cream'}`}>
-                    Souscription disponible dès la configuration du paiement en ligne. Aucun paiement n’est simulé.
+                  <p className={`mt-6 rounded-panel p-3 text-sm ${o.id === 'premium' ? 'bg-white/10' : 'bg-cream'}`}>
+                    L’abonnement en ligne ouvrira dès que le paiement (mobile money, carte) sera connecté. Aucun paiement n’est simulé.
                   </p>
                 )
               )}
@@ -74,8 +74,8 @@ export default function Offers() {
           );
         })}
       </div>
-      <p className="mt-6 text-center text-sm text-ink-500">
-        Les abonnements sont activés uniquement après confirmation du paiement par notre serveur. Moyens de paiement : selon le prestataire configuré (mobile money, carte bancaire).
+      <p className="mt-6 max-w-prose text-sm text-ink-500">
+        Un abonnement n’est activé qu’après confirmation du paiement par le serveur de MonMenu. Les moyens de paiement proposés dépendront du prestataire choisi (mobile money, carte bancaire).
       </p>
     </div>
   );

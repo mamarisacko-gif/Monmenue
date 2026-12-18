@@ -1,20 +1,25 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowRight, CalendarDays, ShoppingBasket, Refrigerator, Lock, RefreshCw, Wallet, HeartPulse, Store, Clock, Check, ChevronDown, Smartphone,
-} from 'lucide-react';
+import { Refrigerator, Lock, RefreshCw, Wallet, HeartPulse, Store, Clock, Check, ChevronDown, Smartphone } from 'lucide-react';
 import { Logo, btn, ButtonLink, Chip } from '../components/ui';
 import { RecipeVisual } from '../components/RecipeVisual';
 import { useApp, useContent } from '../state/AppProvider';
 import { generatePlan, replaceMeal } from '../lib/generator';
-import { SLOTS, SLOT_LABEL, CUISINES, CUISINE_LABEL } from '../data/reference';
+import { SLOT_LABEL, CUISINES } from '../data/reference';
 import { formatMinutes, newSeed, todayISO } from '../lib/util';
 import { totalMinutes } from '../lib/recipeUtils';
 import type { CuisineId, MealPlan, MealSlot } from '../lib/types';
 import { formatMoney } from '../lib/money';
 import { SUPPORT_EMAIL } from '../lib/config';
 
-const HERO_IDS = ['thieboudienne', 'ratatouille', 'yassa-poulet', 'couscous-legumes', 'attieke-poisson-braise'];
+const CUISINE_PHOTO: Record<CuisineId, string> = {
+  mali: 'tiguadeguena',
+  senegal: 'yassa-poulet',
+  cote_ivoire: 'attieke-poisson-braise',
+  afrique_centrale: 'ndole',
+  maghreb: 'couscous-legumes',
+  europe: 'ratatouille',
+};
 
 /** Ancre interne compatible avec le routage par hash (#/…) : défilement sans changer l'URL. */
 const jump = (id: string) => (e: { preventDefault(): void }) => {
@@ -24,207 +29,256 @@ const jump = (id: string) => (e: { preventDefault(): void }) => {
   el?.focus({ preventScroll: true });
 };
 
+const STEPS = [
+  { title: 'Dites-nous qui mange', text: 'Nombre de personnes, cuisines préférées, temps disponible, ingrédients à éviter. Deux minutes, sans compte.' },
+  { title: 'Recevez votre menu', text: 'Pour la journée, la semaine ou le mois. Changez un plat d’un geste, gardez ceux qui vous plaisent.' },
+  { title: 'Faites vos courses', text: 'Une liste regroupée par rayon, avec les quantités pour votre foyer. Ajoutez vos prix pour suivre la dépense.' },
+];
+
 export default function Landing() {
   const { recipeMap, published, offers, ready } = useContent();
   const { prefs } = useApp();
-  const hero = HERO_IDS.map((id) => recipeMap.get(id)).filter(Boolean);
   const startHref = prefs.onboarded ? '/app' : '/demarrer';
+  const startLabel = prefs.onboarded ? 'Ouvrir mon menu' : 'Composer mon menu';
+  const counts = useMemo(() => {
+    const m = new Map<CuisineId, number>();
+    published.forEach((r) => m.set(r.cuisine, (m.get(r.cuisine) ?? 0) + 1));
+    return m;
+  }, [published]);
 
   return (
     <div className="min-h-dvh bg-cream text-ink">
-      <a href="#hero" onClick={jump('hero')} className="sr-only focus:not-sr-only">Aller au contenu</a>
-      <header className="sticky top-0 z-40 border-b border-ink/[.05] bg-cream/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-          <Logo />
-          <nav className="hidden items-center gap-7 text-sm font-semibold text-ink-700 md:flex" aria-label="Sections">
-            <a href="#fonctionnalites" onClick={jump('fonctionnalites')} className="hover:text-olive-600">Fonctionnalités</a>
-            <a href="#catalogue" onClick={jump('catalogue')} className="hover:text-olive-600">Recettes</a>
-            <a href="#tarifs" onClick={jump('tarifs')} className="hover:text-olive-600">Tarifs</a>
-            <a href="#faq" onClick={jump('faq')} className="hover:text-olive-600">FAQ</a>
+      <header className="material sticky top-0 z-40" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3 lg:px-10">
+          <Link to="/" aria-label="MonMenu, accueil" className="flex h-11 items-center"><Logo /></Link>
+          <nav className="hidden items-center gap-8 text-[15px] font-semibold text-ink-700 md:flex" aria-label="Sections">
+            <a href="#essai" onClick={jump('essai')} className="hover:text-olive-700">Essayer</a>
+            <a href="#cuisines" onClick={jump('cuisines')} className="hover:text-olive-700">Recettes</a>
+            <a href="#tarifs" onClick={jump('tarifs')} className="hover:text-olive-700">Tarifs</a>
+            <a href="#questions" onClick={jump('questions')} className="hover:text-olive-700">Questions</a>
           </nav>
-          <div className="flex items-center gap-2">
-            <Link to="/connexion" className="hidden text-sm font-semibold text-ink-700 hover:text-olive-600 sm:block">Se connecter</Link>
+          <div className="flex items-center gap-1 sm:gap-2">
+            <Link to="/connexion" className="press hidden h-10 items-center rounded-full px-4 text-[15px] font-semibold text-ink-700 hover:bg-ink/5 sm:inline-flex">Se connecter</Link>
             <ButtonLink to={startHref} size="sm">{prefs.onboarded ? 'Ouvrir mon menu' : 'Commencer'}</ButtonLink>
           </div>
         </div>
       </header>
 
-      {/* ───────── Hero ───────── */}
-      <section id="hero" tabIndex={-1} className="outline-none scroll-mt-16 relative overflow-hidden">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 pb-16 pt-10 md:grid-cols-[1.05fr_1fr] md:pt-16">
-          <div className="animate-rise">
-            <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold uppercase tracking-[.12em] text-terra-600 ring-1 ring-terra-100">
-              Ne vous demandez plus ce que vous allez cuisiner aujourd’hui
-            </p>
-            <h1 className="text-[2.4rem] font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-[3.6rem]">
-              Vos repas de la semaine, <span className="text-olive-500">prêts en quelques secondes.</span>
+      {/* Accueil : la promesse en titre, la table en photo. Une seule entrée orchestrée, au chargement. */}
+      <section id="haut" tabIndex={-1} className="relative outline-none">
+        <div className="mx-auto grid max-w-7xl gap-7 px-5 pb-12 pt-2 md:min-h-[min(84svh,760px)] md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:items-center md:gap-12 md:pb-16 md:pt-6 lg:px-10">
+          <div className="stage max-w-xl">
+            <h1 className="text-display text-olive-800" style={{ ['--d' as string]: '0ms', ['--rise' as string]: '20px' }}>
+              Ne vous demandez plus ce que vous allez cuisiner aujourd’hui.
             </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-500">
-              MonMenu compose vos menus à partir de recettes maliennes, sénégalaises, ivoiriennes, d’Afrique centrale, du Maghreb et d’Europe,
-              selon votre foyer, votre temps et votre budget. Puis il prépare votre liste de courses.
+            <p className="mt-6 text-lg leading-relaxed text-ink-700" style={{ ['--d' as string]: '110ms', ['--rise' as string]: '12px' }}>
+              MonMenu compose les repas de votre journée ou de votre semaine, avec des plats du Mali, du Sénégal, de Côte d’Ivoire, d’Afrique centrale, du Maghreb et d’Europe.
+              Puis il prépare la liste de courses.
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link to={startHref} className={btn('accent', 'lg')}>
-                Créer mon menu gratuitement <ArrowRight className="h-5 w-5" />
-              </Link>
-              <a href="#demo" onClick={jump('demo')} className={btn('secondary', 'lg')}>Voir la démonstration</a>
+            <div className="mt-8 flex flex-wrap items-center gap-3" style={{ ['--d' as string]: '180ms', ['--rise' as string]: '8px' }}>
+              <Link to={startHref} className={btn('accent', 'lg')}>{startLabel}</Link>
+              <a href="#essai" onClick={jump('essai')} className={btn('ghost', 'lg', 'underline-offset-4 hover:underline')}>Essayer ici</a>
             </div>
-            <p className="mt-4 text-sm text-ink-500">Sans compte pour commencer · Fonctionne sur téléphone, tablette et ordinateur</p>
+            <p className="mt-4 text-sm text-ink-500" style={{ ['--d' as string]: '180ms', ['--rise' as string]: '0px' }}>Gratuit pour commencer, sans compte.</p>
           </div>
-          <div className="relative mx-auto grid w-full max-w-md grid-cols-6 grid-rows-6 gap-3 md:max-w-none" aria-hidden>
-            {hero.length > 0 &&
-              [
-                'col-span-4 row-span-4',
-                'col-span-2 row-span-2',
-                'col-span-2 row-span-2',
-                'col-span-3 row-span-2',
-                'col-span-3 row-span-2',
-              ].map((cls, i) =>
-                hero[i] ? (
-                  <div key={hero[i]!.id} className={`${cls} relative overflow-hidden rounded-3xl shadow-lift ring-1 ring-black/5`} style={{ animation: `rise .5s ${i * 80}ms both` }}>
-                    <RecipeVisual recipe={hero[i]!} />
-                    <span className="absolute bottom-2 left-2 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-ink shadow-sm">
-                      {hero[i]!.name}
-                    </span>
-                  </div>
-                ) : null,
-              )}
-          </div>
+          <figure className="relative -mx-5 order-first md:order-none md:mx-0">
+            <picture>
+              <img
+                src="photos/hero-table-1280.webp"
+                srcSet="photos/hero-table-640.webp 640w, photos/hero-table-1280.webp 1280w"
+                sizes="(min-width: 768px) 55vw, 100vw"
+                width={1280}
+                height={720}
+                alt="Une table de déjeuner familial : thiéboudienne, poulet yassa, ratatouille, pain et jus de bissap."
+                {...({ fetchpriority: 'high' } as Record<string, string>)}
+                decoding="async"
+                className="aspect-[16/10] w-full bg-sand object-cover md:aspect-[5/6] md:rounded-photo lg:aspect-[4/5]"
+                style={{ animation: 'fade-only 700ms ease both' }}
+              />
+            </picture>
+            <figcaption className="px-5 pt-2 text-xs text-ink-500 md:px-0">Image d’illustration générée.</figcaption>
+          </figure>
         </div>
       </section>
 
-      {/* ───────── Démo interactive ───────── */}
-      <section id="demo" tabIndex={-1} className="outline-none scroll-mt-16 bg-white py-16">
-        <div className="mx-auto max-w-6xl px-5">
-          <SectionTitle eyebrow="Essayez maintenant" title="Votre menu du jour, en direct">
-            Choisissez une cuisine et la taille de votre foyer : le moteur compose un menu à partir du catalogue réel de MonMenu. Remplacez un plat d’un geste.
+      {/* Essai en direct, sur le vrai catalogue */}
+      <section id="essai" tabIndex={-1} className="scroll-mt-20 bg-sand py-16 outline-none md:py-24">
+        <div className="mx-auto max-w-7xl px-5 lg:px-10">
+          <SectionTitle title="Votre menu du jour, tout de suite">
+            Choisissez une cuisine et le nombre de personnes. Le menu est composé à partir du catalogue de MonMenu. Changez un plat si vous voulez.
           </SectionTitle>
-          {ready ? <LiveDemo /> : <div className="h-64 animate-pulse rounded-3xl bg-cream-100" />}
+          {ready ? <LiveDemo /> : <div className="aspect-[16/7] rounded-photo bg-cream" />}
         </div>
       </section>
 
-      {/* ───────── Fonctionnalités ───────── */}
-      <section id="fonctionnalites" tabIndex={-1} className="outline-none scroll-mt-16 py-16">
-        <div className="mx-auto max-w-6xl px-5">
-          <SectionTitle eyebrow="Tout au même endroit" title="De l’idée de repas jusqu’au panier" />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              { icon: CalendarDays, title: 'Menus sur 1, 7 ou 30 jours', text: 'Petit-déjeuner, déjeuner et dîner, en respectant vos cuisines préférées, votre temps et les ingrédients à éviter.' },
-              { icon: Lock, title: 'Verrouillez ce qui vous plaît', text: 'Gardez les plats choisis et régénérez uniquement les autres. Remplacez un repas en un geste.' },
-              { icon: ShoppingBasket, title: 'Liste de courses automatique', text: 'Quantités adaptées au nombre de personnes, ingrédients fusionnés et classés par rayon.' },
-              { icon: Refrigerator, title: 'Avec ce que j’ai', text: 'Cochez vos ingrédients disponibles : MonMenu propose les recettes possibles et indique ce qui manque.' },
-              { icon: Wallet, title: 'Budget en FCFA ou en euros', text: 'Renseignez vos propres prix pour suivre le coût de vos courses. Aucun prix inventé.' },
-              { icon: HeartPulse, title: 'Espace santé encadré', text: 'Contenus éducatifs relus et validés par des professionnels de santé avant toute publication.' },
-            ].map(({ icon: Icon, title, text }) => (
-              <div key={title} className="rounded-3xl bg-white p-6 shadow-card ring-1 ring-ink/[.04]">
-                <span className="mb-4 inline-flex rounded-2xl bg-olive-50 p-3 text-olive-600"><Icon className="h-6 w-6" /></span>
-                <h3 className="text-lg font-bold">{title}</h3>
-                <p className="mt-1.5 leading-relaxed text-ink-500">{text}</p>
-              </div>
+      {/* Comment ça marche : une vraie séquence, donc numérotée */}
+      <section className="py-16 md:py-24">
+        <div className="mx-auto max-w-7xl px-5 lg:px-10">
+          <SectionTitle title="Comment ça marche" />
+          <ol className="grid gap-10 md:grid-cols-3 md:gap-8">
+            {STEPS.map((st, i) => (
+              <li key={st.title} className="border-t-2 border-olive-800 pt-5">
+                <span className="tnum text-sm font-bold text-terra-700">Étape {i + 1}</span>
+                <h3 className="mt-2 text-xl font-bold tracking-tight">{st.title}</h3>
+                <p className="mt-2 max-w-sm leading-relaxed text-ink-500">{st.text}</p>
+              </li>
             ))}
-          </div>
-          <div className="mt-6 flex flex-wrap items-center gap-4 rounded-3xl bg-olive-500 p-6 text-white">
-            <Smartphone className="h-8 w-8 shrink-0" />
-            <p className="flex-1 text-[15px]">
-              <strong>Installable comme une application</strong> sur Android et iPhone, légère et pensée pour les connexions lentes : vos menus restent disponibles hors ligne.
-            </p>
-          </div>
+          </ol>
         </div>
       </section>
 
-      {/* ───────── Catalogue ───────── */}
-      <section id="catalogue" tabIndex={-1} className="outline-none scroll-mt-16 bg-white py-16">
-        <div className="mx-auto max-w-6xl px-5">
-          <CatalogPreview />
-          <p className="mt-6 text-center text-sm text-ink-500">
-            {published.length} recettes de démonstration disponibles au lancement. Quantités, durées et allergènes en cours de validation éditoriale.
+      {/* Les cuisines : la grande surface olive de la page */}
+      <section id="cuisines" tabIndex={-1} className="scroll-mt-20 bg-olive-800 py-16 text-cream outline-none md:py-24">
+        <div className="mx-auto max-w-7xl px-5 lg:px-10">
+          <div className="mb-10 max-w-2xl">
+            <h2 className="text-title">Six cuisines, {published.length} recettes pour commencer</h2>
+            <p className="mt-3 text-lg text-cream/75">Des plats de tous les jours et des plats de fête, avec des ingrédients qu’on trouve au marché.</p>
+          </div>
+          <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+            {CUISINES.map((c) => {
+              const r = recipeMap.get(CUISINE_PHOTO[c.id]);
+              const n = counts.get(c.id) ?? 0;
+              return (
+                <li key={c.id}>
+                  <Link to={`/app/recettes?cuisine=${c.id}`} className="press group relative block aspect-[4/5] overflow-hidden rounded-photo bg-olive-700 sm:aspect-[4/3]">
+                    {r && <RecipeVisual recipe={r} alt="" sizes="(min-width: 1024px) 33vw, 50vw" className="transition-transform duration-700 ease-out group-hover:scale-[1.03]" />}
+                    <span className="scrim-bottom absolute inset-0" aria-hidden />
+                    <span className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                      <span className="block text-lg font-bold text-white sm:text-xl">{c.label}</span>
+                      <span className="tnum block text-sm text-cream/80">{n} recette{n > 1 ? 's' : ''}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-6 max-w-2xl text-sm text-cream/65">
+            Recettes de démonstration : quantités, durées et allergènes sont en cours de validation par l’équipe éditoriale. Les photos sont des images d’illustration générées.
           </p>
         </div>
       </section>
 
-      {/* ───────── Tarifs ───────── */}
-      <section id="tarifs" tabIndex={-1} className="outline-none scroll-mt-16 py-16">
-        <div className="mx-auto max-w-6xl px-5">
-          <SectionTitle eyebrow="Tarifs" title="Commencez gratuitement, évoluez quand vous voulez" />
-          <div className="grid gap-4 md:grid-cols-3">
-            {offers.map((o) => (
-              <div key={o.id} className={`flex flex-col rounded-3xl p-7 ${o.id === 'premium' ? 'bg-olive-500 text-white shadow-lift' : 'bg-white shadow-card ring-1 ring-ink/[.04]'}`}>
-                <p className="text-sm font-bold uppercase tracking-wider opacity-80">{o.name}</p>
-                <p className="mt-2 text-3xl font-extrabold">
-                  {o.priceFcfa === 0 ? '0 FCFA' : formatMoney(o.priceFcfa, 'XOF')}
-                  {o.priceFcfa > 0 && <span className="text-base font-semibold opacity-70"> / mois</span>}
-                </p>
-                <p className={`mt-1 text-sm ${o.id === 'premium' ? 'text-white/80' : 'text-ink-500'}`}>
-                  Europe : {o.priceEur === null ? 'tarif bientôt disponible' : o.priceEur === 0 ? 'gratuit' : `${formatMoney(o.priceEur, 'EUR')} / mois`}
-                </p>
-                <p className={`mt-3 text-[15px] ${o.id === 'premium' ? 'text-white/90' : 'text-ink-500'}`}>{o.tagline}</p>
-                <ul className="mt-5 flex-1 space-y-2.5">
-                  {o.features.map((f) => (
-                    <li key={f} className="flex gap-2 text-[15px]">
-                      <Check className={`mt-0.5 h-5 w-5 shrink-0 ${o.id === 'premium' ? 'text-terra-100' : 'text-olive-500'}`} /> {f}
-                    </li>
-                  ))}
-                </ul>
-                <Link to={o.id === 'free' ? startHref : '/app/offres'} className={btn(o.id === 'premium' ? 'accent' : 'secondary', 'md', 'mt-6 w-full')}>
-                  {o.id === 'free' ? 'Commencer gratuitement' : `Choisir ${o.name}`}
-                </Link>
-              </div>
-            ))}
+      {/* Ce que MonMenu fait en plus : liste éditoriale, pas une grille de cartes identiques */}
+      <section className="py-16 md:py-24">
+        <div className="mx-auto grid max-w-7xl gap-12 px-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center lg:px-10">
+          <div>
+            <SectionTitle title="Le reste, MonMenu s’en occupe" />
+            <dl className="space-y-7">
+              {[
+                { icon: Refrigerator, t: 'Avec ce que vous avez', d: 'Cochez ce qu’il reste au frigo : MonMenu propose les recettes possibles et dit ce qui manque.' },
+                { icon: Wallet, t: 'Vos prix, en FCFA ou en euros', d: 'Notez ce que vous payez au marché pour suivre le coût des courses. Aucun prix n’est inventé, aucune conversion n’est faite.' },
+                { icon: Lock, t: 'Les plats que vous aimez restent', d: 'Gardez un repas, refaites le reste du menu.' },
+                { icon: Smartphone, t: 'Sur le téléphone, même avec peu de réseau', d: 'S’installe comme une application, reste léger, et garde vos menus quand la connexion coupe.' },
+              ].map(({ icon: Icon, t, d }) => (
+                <div key={t} className="flex gap-4">
+                  <dt className="sr-only">{t}</dt>
+                  <Icon className="mt-1 h-6 w-6 shrink-0 text-olive-600" aria-hidden />
+                  <dd>
+                    <p className="font-bold">{t}</p>
+                    <p className="mt-1 leading-relaxed text-ink-500">{d}</p>
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <p className="mt-4 text-center text-sm text-ink-500">Paiement mensuel sans engagement. Moyens de paiement locaux en cours d’intégration.</p>
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-terra-50 p-6 ring-1 ring-terra-100">
-            <div className="flex items-center gap-3">
-              <Store className="h-7 w-7 text-terra-600" />
-              <p className="text-[15px]"><strong>Boutique de guides PDF</strong> — 30 jours de menus africains ou européens, organisation des repas en famille… dès 2 500 FCFA.</p>
-            </div>
-            <ButtonLink to="/app/boutique" variant="secondary" size="sm">Découvrir les guides</ButtonLink>
+          <div className="grid grid-cols-5 gap-3">
+            {['garba', 'mafe', 'chakchouka'].map((id, i) => {
+              const r = recipeMap.get(id);
+              return r ? (
+                <Link key={id} to={`/app/recettes/${id}`} className={`press relative overflow-hidden rounded-photo ${['col-span-5 aspect-[16/9]', 'col-span-5 aspect-[4/3] sm:col-span-3 sm:aspect-auto sm:h-48', 'col-span-5 aspect-[4/3] sm:col-span-2 sm:aspect-auto sm:h-48'][i]}`}>
+                  <RecipeVisual recipe={r} sizes="(min-width: 768px) 45vw, 100vw" />
+                  <span className="absolute bottom-3 left-3 rounded-full bg-cream/95 px-3 py-1 text-[13px] font-semibold text-ink">{r.name}</span>
+                </Link>
+              ) : null;
+            })}
           </div>
         </div>
       </section>
 
-      {/* ───────── Fondateur ───────── */}
-      <section className="bg-white py-16">
-        <div className="mx-auto grid max-w-5xl items-center gap-10 px-5 md:grid-cols-[auto_1fr]">
-          <div className="relative mx-auto h-48 w-48 overflow-hidden rounded-[2.5rem] bg-gradient-to-br from-olive-400 to-olive-700 shadow-lift">
-            <span className="absolute inset-0 grid place-items-center text-6xl font-extrabold text-cream/90">MS</span>
-            <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-ink-500">photo à venir</span>
-          </div>
-          <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[.14em] text-terra-600">Le fondateur</p>
-            <h2 className="text-3xl font-extrabold tracking-tight">Dr Mamari Sacko</h2>
-            <p className="mt-1 font-semibold text-olive-600">Pharmacien · Bamako, Mali</p>
-            <p className="mt-4 text-lg leading-relaxed text-ink-500">
-              « Chaque jour, des familles se posent la même question : qu’allons-nous manger ? MonMenu est né à Bamako pour y répondre simplement,
-              avec nos plats, nos produits et notre réalité, au Mali, en Afrique et dans la diaspora. »
+      {/* Santé : note honnête */}
+      <section className="px-5 lg:px-10">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 rounded-photo bg-terra-50 p-6 sm:flex-row sm:items-center sm:gap-6 sm:p-8">
+          <HeartPulse className="h-8 w-8 shrink-0 text-terra-700" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-bold">Un espace santé relu par des professionnels</h2>
+            <p className="mt-1 max-w-3xl text-[15px] leading-relaxed text-ink-700">
+              Des contenus éducatifs généraux sur l’alimentation, publiés seulement après relecture par un professionnel de santé. Ils ne remplacent pas une consultation.
+              MonMenu ne demande aucune donnée médicale.
             </p>
           </div>
         </div>
       </section>
 
-      {/* ───────── FAQ ───────── */}
-      <section id="faq" tabIndex={-1} className="outline-none scroll-mt-16 py-16">
-        <div className="mx-auto max-w-3xl px-5">
-          <SectionTitle eyebrow="Questions fréquentes" title="Tout ce qu’il faut savoir" />
-          <div className="space-y-3">
+      {/* Tarifs */}
+      <section id="tarifs" tabIndex={-1} className="scroll-mt-20 py-16 outline-none md:py-24">
+        <div className="mx-auto max-w-7xl px-5 lg:px-10">
+          <SectionTitle title="Gratuit pour commencer">Payez au mois, sans engagement, si vous voulez aller plus loin.</SectionTitle>
+          <div className="grid gap-4 md:grid-cols-3">
+            {offers.map((o) => {
+              const featured = o.id === 'premium';
+              return (
+                <div key={o.id} className={`flex flex-col rounded-photo p-6 sm:p-7 ${featured ? 'bg-olive-800 text-cream' : 'bg-white ring-1 ring-ink/[.06]'}`}>
+                  <h3 className="text-lg font-bold">{o.name}</h3>
+                  <p className="tnum mt-3 text-[2.2rem] font-extrabold leading-none tracking-tight">
+                    {o.priceFcfa === 0 ? '0 FCFA' : formatMoney(o.priceFcfa, 'XOF')}
+                    {o.priceFcfa > 0 && <span className={`text-base font-semibold ${featured ? 'text-cream/70' : 'text-ink-500'}`}> par mois</span>}
+                  </p>
+                  <p className={`mt-2 text-sm ${featured ? 'text-cream/70' : 'text-ink-500'}`}>
+                    En Europe : {o.priceEur === null ? 'tarif bientôt disponible' : o.priceEur === 0 ? 'gratuit' : `${formatMoney(o.priceEur, 'EUR')} par mois`}
+                  </p>
+                  <p className={`mt-4 text-[15px] ${featured ? 'text-cream/90' : 'text-ink-700'}`}>{o.tagline}</p>
+                  <ul className="mt-5 flex-1 space-y-2.5">
+                    {o.features.map((f) => (
+                      <li key={f} className="flex gap-2.5 text-[15px]">
+                        <Check className={`mt-0.5 h-5 w-5 shrink-0 ${featured ? 'text-terra-300' : 'text-olive-600'}`} aria-hidden /> {f}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link to={o.id === 'free' ? startHref : '/app/offres'} className={btn(featured ? 'accent' : 'secondary', 'md', 'mt-7 w-full')}>
+                    {o.id === 'free' ? 'Commencer gratuitement' : `Choisir ${o.name}`}
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-4 text-sm text-ink-500">Le paiement en ligne sera ouvert dès la connexion des prestataires de paiement.</p>
+          <div className="mt-10 flex flex-col gap-4 border-t border-ink/10 pt-8 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <Store className="mt-0.5 h-6 w-6 shrink-0 text-terra-700" aria-hidden />
+              <p className="max-w-2xl text-[15px]">
+                <strong>Guides PDF.</strong> Trente jours de menus africains ou européens, l’organisation des repas en famille… à partir de 2 500 FCFA.
+              </p>
+            </div>
+            <ButtonLink to="/app/boutique" variant="secondary" size="sm">Voir les guides</ButtonLink>
+          </div>
+        </div>
+      </section>
+
+      {/* Questions */}
+      <section id="questions" tabIndex={-1} className="scroll-mt-20 bg-sand py-16 outline-none md:py-24">
+        <div className="mx-auto grid max-w-7xl gap-10 px-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:px-10">
+          <div>
+            <SectionTitle title="Vos questions" />
+            <p className="-mt-4 max-w-sm text-[15px] text-ink-500">MonMenu est une initiative du Dr Mamari Sacko, pharmacien à Bamako, au Mali.</p>
+          </div>
+          <div className="divide-y divide-ink/10 border-y border-ink/10">
             {FAQ.map(([q, a]) => (
-              <details key={q} className="group rounded-2xl bg-white p-5 shadow-card ring-1 ring-ink/[.04]">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold">
+              <details key={q} className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-[17px] font-semibold [&::-webkit-details-marker]:hidden">
                   {q}
-                  <ChevronDown className="h-5 w-5 shrink-0 text-ink-500 transition group-open:rotate-180" />
+                  <ChevronDown className="h-5 w-5 shrink-0 text-ink-500 transition-transform duration-200 group-open:rotate-180" aria-hidden />
                 </summary>
-                <p className="mt-3 leading-relaxed text-ink-500">{a}</p>
+                <p className="-mt-1 pb-5 leading-relaxed text-ink-700">{a}</p>
               </details>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="px-5 pb-16">
-        <div className="mx-auto max-w-6xl rounded-[2.5rem] bg-ink px-6 py-14 text-center text-cream">
-          <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Ce soir, vous savez déjà ce que vous mangez.</h2>
-          <Link to={startHref} className={btn('accent', 'lg', 'mt-8')}>
-            Créer mon menu gratuitement <ArrowRight className="h-5 w-5" />
-          </Link>
+      <section className="bg-olive-800 px-5 py-16 text-cream md:py-24 lg:px-10">
+        <div className="mx-auto flex max-w-7xl flex-col gap-8 md:flex-row md:items-end md:justify-between">
+          <h2 className="text-title max-w-2xl">Ce soir, vous savez déjà ce que vous mangez.</h2>
+          <Link to={startHref} className={btn('accent', 'lg', 'self-start md:self-auto')}>{startLabel}</Link>
         </div>
       </section>
 
@@ -235,19 +289,18 @@ export default function Landing() {
 
 const FAQ: [string, string][] = [
   ['Faut-il créer un compte pour essayer ?', 'Non. Vous pouvez générer votre menu et explorer les recettes en mode invité. Créez un compte gratuit pour retrouver vos menus sur tous vos appareils.'],
-  ['D’où viennent les recettes ?', 'Le catalogue de lancement compte 60 recettes de démonstration (Mali, Sénégal, Côte d’Ivoire, Afrique centrale, Maghreb, Europe). Elles sont identifiées comme telles jusqu’à leur validation par l’équipe éditoriale.'],
+  ['D’où viennent les recettes ?', 'Le catalogue de lancement compte 60 recettes de démonstration (Mali, Sénégal, Côte d’Ivoire, Afrique centrale, Maghreb, Europe). Elles sont identifiées comme telles jusqu’à leur validation par l’équipe éditoriale. Les photos sont des images d’illustration générées, en attendant les photos des plats réalisés.'],
   ['Les prix des ingrédients sont-ils fournis ?', 'Non. Les prix varient selon les marchés et les saisons. Vous saisissez vos propres prix, en FCFA ou en euros, et MonMenu calcule le coût estimé de vos menus et de vos courses. Aucune conversion de devise n’est appliquée.'],
   ['Les contenus santé remplacent-ils un avis médical ?', 'Non. L’espace santé propose uniquement des contenus éducatifs généraux, relus et validés par des professionnels de santé. Il ne remplace jamais une consultation. MonMenu ne collecte aucune donnée médicale.'],
   ['Comment fonctionne le paiement ?', 'Les abonnements et les guides se paient en ligne via des prestataires de paiement sécurisés. Un guide n’est téléchargeable qu’après confirmation du paiement par le serveur.'],
   ['Puis-je supprimer mon compte ?', 'Oui, à tout moment depuis « Mon compte ». Vous pouvez aussi exporter toutes vos données.'],
 ];
 
-function SectionTitle({ eyebrow, title, children }: { eyebrow: string; title: string; children?: React.ReactNode }) {
+function SectionTitle({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="mx-auto mb-10 max-w-2xl text-center">
-      <p className="mb-2 text-xs font-bold uppercase tracking-[.14em] text-terra-600">{eyebrow}</p>
-      <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h2>
-      {children && <p className="mt-3 text-lg text-ink-500">{children}</p>}
+    <div className="mb-10 max-w-2xl">
+      <h2 className="text-title">{title}</h2>
+      {children && <p className="mt-3 text-lg leading-relaxed text-ink-500">{children}</p>}
     </div>
   );
 }
@@ -273,46 +326,50 @@ function LiveDemo() {
     setOverride({ ...res.plan, seed: base.seed });
   };
 
+  const meal = (slot: MealSlot) => {
+    const id = plan.days[0].meals[slot].recipeId;
+    return id ? byId.get(id) : undefined;
+  };
+
   return (
-    <div className="rounded-[2rem] bg-cream p-4 sm:p-6">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Cuisine">
-          <Chip active={mode === 'mix'} onClick={() => { setMode('mix'); setOverride(null); }}>Mélange</Chip>
-          <Chip active={mode === 'afrique'} onClick={() => { setMode('afrique'); setOverride(null); }}>Afrique</Chip>
-          <Chip active={mode === 'europe'} onClick={() => { setMode('europe'); setOverride(null); }}>Europe</Chip>
+          {([['mix', 'Un peu de tout'], ['afrique', 'Afrique'], ['europe', 'Europe']] as const).map(([k, label]) => (
+            <Chip key={k} active={mode === k} onClick={() => { setMode(k); setOverride(null); }} className={mode === k ? '' : 'bg-cream'}>
+              {label}
+            </Chip>
+          ))}
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-semibold text-ink-700">Foyer</span>
-          <div className="flex items-center rounded-full bg-white ring-1 ring-ink/10">
-            <button type="button" className="h-9 w-9 text-lg font-bold" onClick={() => setPeople((p) => Math.max(1, p - 1))} aria-label="Moins de personnes">−</button>
-            <span className="w-16 text-center text-sm font-bold" aria-live="polite">{people} pers.</span>
-            <button type="button" className="h-9 w-9 text-lg font-bold" onClick={() => setPeople((p) => Math.min(20, p + 1))} aria-label="Plus de personnes">+</button>
-          </div>
-          <button type="button" onClick={() => { setSeed(newSeed()); setOverride(null); }} className={btn('primary', 'sm')}>
-            <RefreshCw className="h-4 w-4" /> Nouveau menu
-          </button>
+        <div className="flex items-center rounded-full bg-cream" role="group" aria-label="Nombre de personnes">
+          <button type="button" className="press grid h-10 w-10 place-items-center rounded-full text-lg font-bold hover:bg-white" onClick={() => setPeople((p) => Math.max(1, p - 1))} aria-label="Une personne de moins">−</button>
+          <span className="tnum w-[7.5rem] text-center text-sm font-semibold" aria-live="polite">{people} personne{people > 1 ? 's' : ''}</span>
+          <button type="button" className="press grid h-10 w-10 place-items-center rounded-full text-lg font-bold hover:bg-white" onClick={() => setPeople((p) => Math.min(20, p + 1))} aria-label="Une personne de plus">+</button>
         </div>
+        <button type="button" onClick={() => { setSeed(newSeed()); setOverride(null); }} className={btn('primary', 'sm', 'sm:ml-auto')}>
+          <RefreshCw className="h-4 w-4" aria-hidden /> Un autre menu
+        </button>
       </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        {SLOTS.map((slot) => {
-          const r = plan.days[0].meals[slot].recipeId ? byId.get(plan.days[0].meals[slot].recipeId!) : null;
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] md:grid-rows-2 md:gap-4">
+        {(['lunch', 'breakfast', 'dinner'] as MealSlot[]).map((slot) => {
+          const r = meal(slot);
+          const lead = slot === 'lunch';
           return (
-            <div key={slot} className="overflow-hidden rounded-3xl bg-white shadow-card">
-              <div className="relative aspect-[16/10]">
-                {r && <RecipeVisual recipe={r} />}
-                <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-olive-700">{SLOT_LABEL[slot]}</span>
-              </div>
-              <div className="flex items-start justify-between gap-3 p-4">
-                <div>
-                  <p className="font-bold">{r?.name ?? 'Aucune recette'}</p>
+            <div key={slot} className={`relative overflow-hidden rounded-photo bg-cream ${lead ? 'aspect-[4/3] md:row-span-2 md:aspect-auto md:min-h-[440px]' : 'aspect-[16/9] md:aspect-auto md:min-h-[210px]'}`}>
+              {r ? <RecipeVisual recipe={r} alt="" sizes={lead ? '(min-width: 768px) 60vw, 100vw' : '(min-width: 768px) 40vw, 100vw'} className="absolute inset-0" /> : null}
+              <span className="scrim-bottom absolute inset-0" aria-hidden />
+              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4 sm:p-5">
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-cream/90">{SLOT_LABEL[slot]}</p>
+                  <p className={`font-extrabold leading-tight tracking-tight text-white ${lead ? 'text-2xl sm:text-3xl' : 'text-lg'}`}>{r?.name ?? 'Aucune recette ne convient'}</p>
                   {r && (
-                    <p className="mt-0.5 flex items-center gap-1 text-sm text-ink-500">
-                      <Clock className="h-3.5 w-3.5" /> {formatMinutes(totalMinutes(r))} · {r.country}
+                    <p className="tnum mt-1 flex items-center gap-1 text-[13px] text-cream/85">
+                      <Clock className="h-3.5 w-3.5" aria-hidden /> {formatMinutes(totalMinutes(r))}
                     </p>
                   )}
                 </div>
-                <button type="button" onClick={() => swap(slot)} className="rounded-full p-2 text-olive-600 ring-1 ring-olive-200 hover:bg-olive-50" aria-label={`Remplacer le ${SLOT_LABEL[slot].toLowerCase()}`}>
-                  <RefreshCw className="h-4 w-4" />
+                <button type="button" onClick={() => swap(slot)} className="material press grid h-11 w-11 shrink-0 place-items-center rounded-full text-olive-800" aria-label={`Proposer un autre plat pour le ${SLOT_LABEL[slot].toLowerCase()}`}>
+                  <RefreshCw className="h-4 w-4" aria-hidden />
                 </button>
               </div>
             </div>
@@ -323,67 +380,31 @@ function LiveDemo() {
   );
 }
 
-function CatalogPreview() {
-  const { published } = useContent();
-  const [cuisine, setCuisine] = useState<CuisineId>('mali');
-  const list = published.filter((r) => r.cuisine === cuisine).slice(0, 4);
-  return (
-    <>
-      <SectionTitle eyebrow="Le catalogue" title="Des saveurs d’ici et d’ailleurs" />
-      <div className="-mx-5 mb-6 flex gap-2 overflow-x-auto px-5 pb-1 sm:justify-center">
-        {CUISINES.map((c) => (
-          <Chip key={c.id} active={cuisine === c.id} onClick={() => setCuisine(c.id)}>
-            {c.label}
-          </Chip>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {list.map((r) => (
-          <Link key={r.id} to={`/app/recettes/${r.id}`} className="group overflow-hidden rounded-3xl bg-cream shadow-card">
-            <div className="aspect-square overflow-hidden">
-              <RecipeVisual recipe={r} className="transition duration-500 group-hover:scale-105" />
-            </div>
-            <div className="p-3.5">
-              <p className="text-xs font-semibold text-terra-600">{r.country}</p>
-              <p className="font-bold leading-snug">{r.name}</p>
-            </div>
-          </Link>
-        ))}
-      </div>
-      <p className="mt-6 text-center">
-        <Link to="/app/recettes" className="font-semibold text-olive-600 underline-offset-4 hover:underline">
-          Parcourir les recettes {CUISINE_LABEL[cuisine] ? `(${CUISINE_LABEL[cuisine].toLowerCase()} et autres)` : ''} →
-        </Link>
-      </p>
-    </>
-  );
-}
-
 export function SiteFooter() {
   return (
-    <footer className="border-t border-ink/[.06] bg-white">
-      <div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 sm:grid-cols-2 md:grid-cols-4">
+    <footer className="bg-olive-900 text-cream" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:grid-cols-2 md:grid-cols-4 lg:px-10">
         <div className="sm:col-span-2">
-          <Logo />
-          <p className="mt-3 max-w-sm text-sm text-ink-500">Ne vous demandez plus ce que vous allez cuisiner aujourd’hui. Une initiative née à Bamako, Mali.</p>
+          <Logo light />
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-cream/70">Ne vous demandez plus ce que vous allez cuisiner aujourd’hui. Une initiative née à Bamako, au Mali.</p>
         </div>
-        <div className="space-y-2 text-sm">
+        <div className="space-y-2.5 text-sm">
           <p className="font-bold">Contact</p>
           {SUPPORT_EMAIL ? (
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="block text-ink-500 hover:text-olive-600">{SUPPORT_EMAIL}</a>
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="block break-all text-cream/70 hover:text-cream">{SUPPORT_EMAIL}</a>
           ) : (
-            <p className="text-ink-500">Adresse de contact en cours de configuration</p>
+            <p className="text-cream/70">Adresse de contact bientôt disponible</p>
           )}
-          <p className="text-ink-500">Bamako, Mali</p>
+          <p className="text-cream/70">Bamako, Mali</p>
         </div>
-        <div className="space-y-2 text-sm">
+        <div className="space-y-2.5 text-sm">
           <p className="font-bold">Informations</p>
-          <Link to="/legal/conditions" className="block text-ink-500 hover:text-olive-600">Conditions d’utilisation</Link>
-          <Link to="/legal/confidentialite" className="block text-ink-500 hover:text-olive-600">Politique de confidentialité</Link>
-          <Link to="/legal/sante" className="block text-ink-500 hover:text-olive-600">Charte éditoriale santé</Link>
+          <Link to="/legal/conditions" className="flex min-h-11 items-center text-cream/70 hover:text-cream">Conditions d’utilisation</Link>
+          <Link to="/legal/confidentialite" className="flex min-h-11 items-center text-cream/70 hover:text-cream">Confidentialité</Link>
+          <Link to="/legal/sante" className="flex min-h-11 items-center text-cream/70 hover:text-cream">Charte éditoriale santé</Link>
         </div>
       </div>
-      <p className="border-t border-ink/[.06] py-5 text-center text-xs text-ink-300">© {new Date().getFullYear()} MonMenu. Tous droits réservés.</p>
+      <p className="mx-auto max-w-7xl border-t border-cream/10 px-5 py-5 text-xs text-cream/50 lg:px-10">© {new Date().getFullYear()} MonMenu</p>
     </footer>
   );
 }

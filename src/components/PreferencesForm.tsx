@@ -46,10 +46,10 @@ export function PreferencesFields({
       {sections.includes('household') && (
         <Field label="Nombre de personnes dans le foyer">
           <div className="flex items-center gap-4">
-            <div className="flex items-center rounded-full bg-white ring-1 ring-ink/10">
-              <button type="button" className="h-12 w-12 text-xl font-bold" aria-label="Retirer une personne" onClick={() => onChange({ householdSize: Math.max(1, value.householdSize - 1) })}>−</button>
-              <span className="w-12 text-center text-lg font-extrabold" aria-live="polite">{value.householdSize}</span>
-              <button type="button" className="h-12 w-12 text-xl font-bold" aria-label="Ajouter une personne" onClick={() => onChange({ householdSize: Math.min(30, value.householdSize + 1) })}>+</button>
+            <div className="flex shrink-0 items-center rounded-full bg-sand">
+              <button type="button" className="press h-12 w-12 rounded-full text-xl font-bold disabled:opacity-40" disabled={value.householdSize <= 1} aria-label="Une personne de moins" onClick={() => onChange({ householdSize: Math.max(1, value.householdSize - 1) })}>−</button>
+              <span className="tnum w-12 text-center text-lg font-extrabold" aria-live="polite">{value.householdSize}</span>
+              <button type="button" className="press h-12 w-12 rounded-full text-xl font-bold disabled:opacity-40" disabled={value.householdSize >= 30} aria-label="Une personne de plus" onClick={() => onChange({ householdSize: Math.min(30, value.householdSize + 1) })}>+</button>
             </div>
             <span className="text-sm text-ink-500">Les quantités des recettes et des courses s’adaptent automatiquement.</span>
           </div>
@@ -57,7 +57,7 @@ export function PreferencesFields({
       )}
 
       {sections.includes('cuisines') && (
-        <Field label="Cuisines préférées" hint="Choisissez-en plusieurs pour mélanger les cuisines. Aucune sélection = toutes les cuisines.">
+        <Field label="Cuisines préférées" hint="Choisissez-en plusieurs pour les mélanger. Sans choix, toutes les cuisines sont proposées.">
           <div className="flex flex-wrap gap-2">
             {CUISINES.map((c) => (
               <Chip
@@ -139,13 +139,13 @@ export function AvoidPicker({ value, onChange }: { value: string[]; onChange: (v
   return (
     <Field label="Ingrédients à éviter" hint="Les recettes qui en contiennent ne seront pas proposées (ou l’ingrédient sera retiré s’il est facultatif).">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-4 top-3.5 h-4 w-4 text-ink-300" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher : arachide, porc, crevettes…" className="pl-10" aria-label="Rechercher un ingrédient à éviter" />
+        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" aria-hidden />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Arachide, porc, crevettes…" className="pl-10" aria-label="Rechercher un ingrédient à éviter" />
         {matches.length > 0 && (
-          <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-2xl bg-white shadow-lift ring-1 ring-ink/10" role="listbox">
+          <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-panel bg-white shadow-float">
             {matches.map((m) => (
               <li key={m.id}>
-                <button type="button" className="w-full px-4 py-2.5 text-left text-sm hover:bg-cream-100" onClick={() => { onChange([...value, m.id]); setQ(''); }}>
+                <button type="button" className="min-h-11 w-full px-4 py-2.5 text-left hover:bg-sand" onClick={() => { onChange([...value, m.id]); setQ(''); }}>
                   {m.name}
                 </button>
               </li>
@@ -156,10 +156,10 @@ export function AvoidPicker({ value, onChange }: { value: string[]; onChange: (v
       {value.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {value.map((id) => (
-            <span key={id} className="inline-flex items-center gap-1 rounded-full bg-terra-50 py-1 pl-3 pr-1 text-sm font-medium text-terra-700 ring-1 ring-terra-100">
+            <span key={id} className="inline-flex max-w-full items-center gap-0.5 rounded-full bg-terra-50 py-0.5 pl-3 pr-0.5 text-sm font-medium text-terra-700">
               {byId[id] ?? id}
-              <button type="button" onClick={() => onChange(value.filter((x) => x !== id))} className="rounded-full p-1 hover:bg-terra-100" aria-label={`Ne plus éviter ${byId[id] ?? id}`}>
-                <X className="h-3.5 w-3.5" />
+              <button type="button" onClick={() => onChange(value.filter((x) => x !== id))} className="press grid h-9 w-9 place-items-center rounded-full hover:bg-terra-100" aria-label={`Ne plus éviter ${byId[id] ?? id}`}>
+                <X className="h-3.5 w-3.5" aria-hidden />
               </button>
             </span>
           ))}

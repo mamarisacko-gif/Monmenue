@@ -2,7 +2,7 @@
  * - Pages : réseau d'abord, copie en cache en secours.
  * - Fichiers statiques versionnés (assets/…) : cache d'abord.
  * - Les appels à Supabase (autre origine) et toute requête non GET ne passent jamais par le cache. */
-const CACHE = 'monmenu-v1';
+const CACHE = 'monmenu-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

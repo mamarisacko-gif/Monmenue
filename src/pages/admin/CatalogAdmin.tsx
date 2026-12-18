@@ -53,7 +53,7 @@ export function RecipesAdmin() {
             <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl"><RecipeVisual recipe={r} /></div>
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{r.name}</p>
-              <p className="text-xs text-ink-500">{CUISINE_LABEL[r.cuisine]} · {CATEGORY_LABEL[r.category]} · {r.ingredients.length} ingrédients</p>
+              <p className="text-xs text-ink-500">{CUISINE_LABEL[r.cuisine]}, {CATEGORY_LABEL[r.category].toLowerCase()}, {r.ingredients.length} ingrédient{r.ingredients.length > 1 ? 's' : ''}</p>
             </div>
             <div className="hidden flex-wrap justify-end gap-1 sm:flex">
               <Badge tone={r.editorialStatus === 'validated' ? 'olive' : 'warn'}>{STATUS_LABEL[r.editorialStatus]}</Badge>
@@ -315,7 +315,7 @@ export function GuidesAdmin() {
             <div className="h-28 w-20 shrink-0 rounded-lg" style={{ background: `linear-gradient(150deg, ${g.cover.from}, ${g.cover.to})` }} />
             <div className="min-w-0 flex-1">
               <p className="font-bold">{g.title}</p>
-              <p className="text-sm text-ink-500">{formatMoney(g.priceFcfa, 'XOF')}{g.priceEur !== null && ` · ${formatMoney(g.priceEur, 'EUR')}`}</p>
+              <p className="text-sm text-ink-500">{formatMoney(g.priceFcfa, 'XOF')}{g.priceEur !== null && ` ou ${formatMoney(g.priceEur, 'EUR')}`}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Badge tone={g.published ? 'olive' : 'neutral'}>{g.published ? 'En vente' : 'Masqué'}</Badge>
                 <Badge tone={g.storagePath ? 'olive' : 'warn'}>{g.storagePath ? 'PDF déposé' : 'PDF manquant'}</Badge>

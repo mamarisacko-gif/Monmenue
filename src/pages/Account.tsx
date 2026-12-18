@@ -35,13 +35,13 @@ export default function Account() {
     if (hash) window.setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }), 50);
   }, [hash]);
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
-      <PageHeader eyebrow="Paramètres" title="Mon compte" />
+    <div className="mx-auto max-w-3xl space-y-12">
+      <PageHeader title="Compte et réglages" />
       <AccountSection />
-      <Section id="preferences" icon={Settings2} title="Préférences du foyer" subtitle="Modifiables à tout moment : elles s’appliquent aux prochains menus générés.">
+      <Section id="preferences" icon={Settings2} title="Préférences du foyer" subtitle="Elles s’appliquent aux prochains menus composés.">
         <PrefsEditor />
       </Section>
-      <Section id="prix" icon={Wallet} title="Mes prix" subtitle="Saisissez les prix que vous payez réellement pour estimer le coût de vos menus et courses. Aucun prix n’est fourni par MonMenu.">
+      <Section id="prix" icon={Wallet} title="Mes prix" subtitle="Indiquez les prix que vous payez au marché pour estimer le coût de vos menus et de vos courses. MonMenu ne fournit aucun prix.">
         <PricesEditor />
       </Section>
       <Section id="notifications" icon={Bell} title="Notifications" subtitle="Facultatives. Aucun message n’est envoyé sans votre consentement.">
@@ -50,7 +50,7 @@ export default function Account() {
       <Section id="confidentialite" icon={ShieldCheck} title="Données personnelles" subtitle="Exportez ou supprimez vos données à tout moment.">
         <PrivacyPanel />
       </Section>
-      <Section id="configuration" icon={Plug} title="État des services" subtitle="Fonctionnalités nécessitant une configuration externe.">
+      <Section id="configuration" icon={Plug} title="État des services" subtitle="Ce qui fonctionne déjà, et ce qui attend encore la connexion d’un service externe.">
         <IntegrationsStatus />
       </Section>
     </div>
@@ -60,11 +60,11 @@ export default function Account() {
 function Section({ id, icon: Icon, title, subtitle, children }: { id: string; icon: typeof Bell; title: string; subtitle?: string; children: React.ReactNode }) {
   return (
     <section id={id} className="scroll-mt-24">
-      <div className="mb-3 flex items-center gap-2">
-        <Icon className="h-5 w-5 text-olive-600" />
-        <h2 className="text-xl font-extrabold">{title}</h2>
+      <div className="mb-1 flex items-center gap-2">
+        <Icon className="h-5 w-5 text-olive-600" aria-hidden />
+        <h2 className="text-xl font-extrabold text-olive-800">{title}</h2>
       </div>
-      {subtitle && <p className="mb-4 text-sm text-ink-500">{subtitle}</p>}
+      {subtitle && <p className="mb-4 max-w-prose text-sm text-ink-500">{subtitle}</p>}
       <Card className="p-5 sm:p-6">{children}</Card>
     </section>
   );
@@ -75,26 +75,26 @@ function AccountSection() {
   const { tier, previewUnlock } = useApp();
   const tierName = { free: 'Gratuit', premium: 'Premium', family: 'Famille' }[tier];
   return (
-    <Card className="flex flex-wrap items-center gap-4 p-5 sm:p-6">
-      <span className="grid h-14 w-14 place-items-center rounded-2xl bg-olive-500 text-xl font-extrabold text-white">
-        {(session?.email?.[0] ?? 'I').toUpperCase()}
+    <Card tone="sand" className="flex flex-wrap items-center gap-4 p-5 sm:p-6">
+      <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-olive-800 text-xl font-extrabold text-cream" aria-hidden>
+        {(session?.email?.[0] ?? 'M').toUpperCase()}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-bold">{session?.email ?? 'Mode invité'}</p>
+        <p className="truncate font-bold">{session?.email ?? 'Sans compte, sur cet appareil'}</p>
         <p className="text-sm text-ink-500">
           Offre : <strong>{tierName}</strong>
-          {previewUnlock && ' · fonctionnalités débloquées (aperçu)'}
+          {previewUnlock && ', toutes les fonctions ouvertes pour l’aperçu'}
         </p>
       </div>
       {session ? (
-        <Button variant="secondary" size="sm" onClick={() => signOut()}><LogOut className="h-4 w-4" /> Se déconnecter</Button>
+        <Button variant="secondary" size="sm" onClick={() => signOut()}><LogOut className="h-4 w-4" aria-hidden /> Me déconnecter</Button>
       ) : configured ? (
         <div className="flex gap-2">
-          <ButtonLink to="/connexion" variant="secondary" size="sm">Se connecter</ButtonLink>
-          <ButtonLink to="/inscription" size="sm">Créer un compte</ButtonLink>
+          <ButtonLink to="/connexion" variant="secondary" size="sm">Me connecter</ButtonLink>
+          <ButtonLink to="/inscription" size="sm">Créer mon compte</ButtonLink>
         </div>
       ) : (
-        <p className="w-full text-sm text-ink-500">La création de compte sera disponible après configuration du serveur (Supabase). Vos données sont enregistrées sur cet appareil.</p>
+        <p className="w-full text-sm text-ink-500">Les comptes ouvriront dès que le serveur sera connecté. En attendant, tout est enregistré sur cet appareil.</p>
       )}
       <ButtonLink to="/app/offres" variant="ghost" size="sm">Voir les offres</ButtonLink>
     </Card>
@@ -122,12 +122,12 @@ function PricesEditor() {
     <div className="space-y-4">
       <div className="grid gap-2 sm:grid-cols-[1fr_120px_130px_auto]">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-3.5 h-4 w-4 text-ink-300" />
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" aria-hidden />
           <Input value={selected ? INGREDIENT_MAP[selected]?.name ?? '' : q} onChange={(e) => { setSelected(null); setQ(e.target.value); }} placeholder="Ingrédient" className="pl-10" aria-label="Ingrédient" />
           {!selected && matches.length > 0 && (
-            <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-2xl bg-white shadow-lift ring-1 ring-ink/10">
+            <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-panel bg-white shadow-float">
               {matches.map((m) => (
-                <li key={m.id}><button type="button" className="w-full px-4 py-2 text-left text-sm hover:bg-cream-100" onClick={() => { setSelected(m.id); setQ(''); }}>{m.name}</button></li>
+                <li key={m.id}><button type="button" className="min-h-11 w-full px-4 py-2 text-left hover:bg-sand" onClick={() => { setSelected(m.id); setQ(''); }}>{m.name}</button></li>
               ))}
             </ul>
           )}
@@ -265,7 +265,7 @@ function PrivacyPanel() {
     <div className="space-y-4 text-sm">
       <p className="text-ink-500">
         MonMenu ne collecte aucune donnée médicale. Données traitées : préférences du foyer, favoris, menus, listes de courses, prix saisis et
-        consentements. <Link to="/legal/confidentialite" className="font-semibold text-olive-600">Politique de confidentialité</Link>
+        consentements. <Link to="/legal/confidentialite" className="font-semibold text-olive-700 underline underline-offset-2">Politique de confidentialité</Link>
       </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" onClick={exportData}><Download className="h-4 w-4" /> Exporter mes données (JSON)</Button>
