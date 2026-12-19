@@ -97,8 +97,13 @@ select pg_temp.act(null);
 set role anon;
 do $$ begin
   assert (select count(*) from public.recipes) = 60, 'catalogue anonyme';
-  assert (select count(*) from public.profiles) = 0, 'ÉCHEC : profils visibles anonymement';
-  assert (select count(*) from public.orders) = 0, 'ÉCHEC : commandes visibles';
+  -- Aucun droit sur ces tables pour un visiteur : refus d'accès (ou, à défaut, aucune ligne).
+  begin
+    assert (select count(*) from public.profiles) = 0, 'ÉCHEC : profils visibles anonymement';
+  exception when insufficient_privilege then null; end;
+  begin
+    assert (select count(*) from public.orders) = 0, 'ÉCHEC : commandes visibles';
+  exception when insufficient_privilege then null; end;
   begin
     perform public.export_my_data();
     raise exception 'ÉCHEC : export anonyme possible';

@@ -97,6 +97,31 @@ Confiance : élevée pour 5 constats, moyenne pour 1.
 - **Confiance :** élevée.
 - **Action :** définir le secret `ALLOWED_ORIGINS` avec le domaine de production dès que l'hébergement est choisi.
 
+## Mise en place sur le projet Supabase de production (19 décembre 2026)
+
+Le projet a été créé sur un compte Supabase dédié, région eu-west-1. Migrations appliquées dans l'ordre :
+
+1. `schema` ;
+2. `hardening` ;
+3. `advisors` ;
+4. `grants`.
+
+Les données de départ (seed) ont ensuite été chargées : 60 recettes, 3 offres et 4 guides. Les 2 articles santé restent en brouillon et ne sont donc pas publiés.
+
+**Droits d'accès explicites (migration `grants`).** Les nouveaux projets Supabase n'accordent plus de droits de lecture ou d'écriture par défaut aux rôles de l'API. Même le rôle serveur ne pouvait pas lire les tables. Les droits sont maintenant donnés table par table :
+
+- un visiteur ne lit que le contenu public ;
+- les commandes, paiements et abonnements ne sont modifiables que par le serveur ;
+- l'utilisateur ne modifie que certaines colonnes de son profil.
+
+Les droits TRUNCATE et TRIGGER des rôles publics ont été retirés.
+
+**Conseiller de sécurité Supabase.** Deux points ont été corrigés : le chemin de recherche des fonctions de trigger, et l'exécution directe de `handle_new_user` via l'API. Les avertissements restants sur les fonctions SECURITY DEFINER sont volontaires :
+
+- les politiques RLS appellent `has_role`, `is_staff`, `can_edit_*`, `is_family_member` et `can_access_recipe` avec le rôle de l'utilisateur ; ces fonctions ne renseignent que sur l'utilisateur qui appelle ;
+- les fonctions d'administration vérifient le rôle en interne ;
+- l'export et la suppression de compte n'agissent que sur l'utilisateur connecté.
+
 ## Couverture
 
 | Catégorie | État |
