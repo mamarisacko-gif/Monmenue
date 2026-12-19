@@ -15,5 +15,6 @@ PSQL=(psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -q)
 "${PSQL[@]}" -c 'create database monmenu_test'
 "${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/tests/supabase_stub.sql"
 "${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/migrations/20261218000001_schema.sql"
+"${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/migrations/20261219000001_hardening.sql"
 "${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/seed.sql"
 "${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/tests/rls_test.sql"

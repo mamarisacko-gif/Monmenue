@@ -202,5 +202,33 @@ do $$ begin
   assert (select count(*) from public.orders where user_id is null and user_email is null) = 1, 'commande non anonymisée';
 end $$;
 
+-- 9. Durcissement : colonnes du profil protégées, un seul abonnement par commande.
+select pg_temp.act('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+update public.profiles set country = 'SN', language = 'fr' where id = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  begin
+    update public.profiles set email = 'pirate@test.local' where id = '00000000-0000-0000-0000-00000000000b';
+    raise exception 'email modifiable';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+do $$ declare o uuid; begin
+  assert (select country from public.profiles where id = '00000000-0000-0000-0000-00000000000b') = 'SN', 'pays non modifiable';
+  insert into public.orders (user_id, kind, product_id, amount, currency, status) values ('00000000-0000-0000-0000-00000000000b', 'subscription', 'premium', 1500, 'XOF', 'paid') returning id into o;
+  insert into public.subscriptions (user_id, tier, current_period_end, order_id) values ('00000000-0000-0000-0000-00000000000b', 'premium', now() + interval '30 days', o);
+  begin
+    insert into public.subscriptions (user_id, tier, current_period_end, order_id) values ('00000000-0000-0000-0000-00000000000b', 'premium', now() + interval '60 days', o);
+    raise exception 'double abonnement';
+  exception when unique_violation then null;
+  end;
+end $$;
+insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000ee', 'meta@test.local', '{"country":"fr","terms_accepted":"oui","language":"xx"}');
+do $$ begin
+  assert (select country from public.profiles where id = '00000000-0000-0000-0000-0000000000ee') = 'FR', 'pays normalisé';
+  assert (select terms_accepted_at is null from public.profiles where id = '00000000-0000-0000-0000-0000000000ee'), 'conditions';
+end $$;
+
 \o
 select 'Tous les tests SQL/RLS sont passés' as resultat;
