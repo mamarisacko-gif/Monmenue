@@ -1,6 +1,6 @@
 // POST /functions/v1/create-checkout  { kind: 'guide' | 'subscription', productId, promoCode? }
 // Crée une commande « pending » au prix lu en base, puis renvoie l'URL de paiement du prestataire.
-import { adminClient, cors, json, requireUser } from '../_shared/http.ts';
+import { adminClient, cors, DEFAULT_SITE_URL, json, requireUser } from '../_shared/http.ts';
 import { providerFor } from '../_shared/payments.ts';
 
 Deno.serve(async (req) => {
@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
   }).select('id').single();
   if (error || !order) return json(req, 500, { error: 'Impossible de créer la commande' });
 
-  const site = Deno.env.get('PUBLIC_SITE_URL') ?? '';
+  const site = (Deno.env.get('PUBLIC_SITE_URL') || DEFAULT_SITE_URL).replace(/\/+$/, '');
   const fnBase = `${Deno.env.get('SUPABASE_URL')}/functions/v1`;
   try {
     const checkout = await provider.createCheckout({

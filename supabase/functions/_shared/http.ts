@@ -1,7 +1,12 @@
 // Utilitaires communs aux Edge Functions (Deno).
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.120.1';
 
-const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+// Adresse publique du site (GitHub Pages). Ce ne sont pas des secrets : les variables d'environnement
+// ALLOWED_ORIGINS et PUBLIC_SITE_URL, si elles sont définies, remplacent ces valeurs par défaut.
+export const DEFAULT_SITE_URL = 'https://mamarisacko-gif.github.io/Monmenue';
+const DEFAULT_ORIGINS = 'https://mamarisacko-gif.github.io';
+
+const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') || DEFAULT_ORIGINS).split(',').map((s) => s.trim()).filter(Boolean);
 
 export function cors(req: Request): Record<string, string> {
   const origin = req.headers.get('origin') ?? '';
