@@ -6,8 +6,10 @@ import { callFunction, isSupabaseConfigured } from '../lib/supabase';
 import { formatMoney } from '../lib/money';
 import { Badge, Button, Notice, PageHeader } from '../components/ui';
 import type { PlanOffer } from '../lib/types';
+import { useSeo } from '../lib/seo';
 
 export default function Offers() {
+  useSeo({ title: 'Offres', description: 'Ce que comprennent les offres Gratuite, Premium et Famille de MonMenu, en FCFA et en euros.' });
   const { offers } = useContent();
   const app = useApp();
   const { session } = useAuth();

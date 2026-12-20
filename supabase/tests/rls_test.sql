@@ -235,5 +235,63 @@ do $$ begin
   assert (select terms_accepted_at is null from public.profiles where id = '00000000-0000-0000-0000-0000000000ee'), 'conditions';
 end $$;
 
+-- 10. Contact : tout le monde écrit, seul l'administrateur lit ; bornes et limite d'envoi.
+select pg_temp.act(null);
+set role anon;
+insert into public.support_requests (name, reply_to, topic, message, consent_at) values ('Awa', 'awa@test.local', 'question', 'Bonjour, une question sur les menus.', now());
+do $$ begin
+  assert (select count(*) from public.app_settings where key = 'contact') = 0, 'lecture contact';
+  begin
+    perform 1 from public.support_requests;
+    raise exception 'lecture des messages par un visiteur';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.support_requests (name, reply_to, topic, message, consent_at) values ('X', 'x@test.local', 'question', 'court', now());
+    raise exception 'message trop court accepté';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.support_requests (name, reply_to, topic, message, consent_at, status) values ('X', 'x@test.local', 'question', 'Message assez long pour passer.', now(), 'done');
+  exception when others then null;
+  end;
+end $$;
+insert into public.support_requests (name, reply_to, topic, message, consent_at) values ('Awa', 'AWA@test.local', 'question', 'Deuxième message de test.', now());
+insert into public.support_requests (name, reply_to, topic, message, consent_at) values ('Awa', 'awa@test.local', 'question', 'Troisième message de test.', now());
+do $$ begin
+  begin
+    insert into public.support_requests (name, reply_to, topic, message, consent_at) values ('Awa', 'awa@test.local', 'question', 'Quatrième message de test.', now());
+    raise exception 'limite d envoi non appliquée';
+  exception when raise_exception then
+    if sqlerrm not like 'Trop de messages%' then raise; end if;
+  end;
+end $$;
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  assert (select count(*) from public.support_requests) = 0, 'un membre lit les messages';
+  begin
+    insert into public.support_requests (user_id, name, reply_to, topic, message, consent_at) values ('00000000-0000-0000-0000-0000000000ad', 'Usurpation', 'b@test.local', 'autre', 'Je me fais passer pour un autre.', now());
+    raise exception 'usurpation acceptée';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000ad');
+set role authenticated;
+insert into public.app_settings (key, value) values ('contact', '{"city":"Bamako","country":"Mali","whatsapp":"","email":"","responseTime":""}');
+update public.support_requests set status = 'done' where reply_to = 'awa@test.local';
+do $$ begin
+  assert (select count(*) from public.support_requests) = 4, 'administrateur : messages invisibles';
+  assert (select count(*) from public.support_requests where status = 'done') = 2, 'traitement';
+  assert (select count(*) from public.support_requests where status = 'new') = 2, 'statut forcé à new';
+end $$;
+reset role;
+select pg_temp.act(null);
+set role anon;
+do $$ begin assert (select count(*) from public.app_settings where key = 'contact') = 1, 'contact public illisible'; end $$;
+reset role;
+
 \o
 select 'Tous les tests SQL/RLS sont passés' as resultat;

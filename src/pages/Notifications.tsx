@@ -5,6 +5,7 @@ import { useApp, useContent } from '../state/AppProvider';
 import { Button, ButtonLink, Card, EmptyState, Notice, PageHeader } from '../components/ui';
 import { todayISO } from '../lib/util';
 import type { NotificationTopic } from '../lib/types';
+import { useSeo } from '../lib/seo';
 
 const LOG_KEY = 'monmenu.notifLog.v1';
 
@@ -44,6 +45,7 @@ export function useInAppNotifications() {
 }
 
 export default function Notifications() {
+  useSeo({ title: 'Notifications', description: 'Vos rappels MonMenu.', noindex: true });
   const app = useApp();
   const items = app.inbox;
   const consent = Boolean(app.notifications.consentGivenAt && app.notifications.channels.in_app);

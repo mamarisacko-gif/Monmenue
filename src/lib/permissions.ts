@@ -8,7 +8,7 @@ import type { HealthArticle, HealthStatus, Role } from './types';
  */
 export type AdminResource =
   | 'stats' | 'users' | 'recipes' | 'ingredients' | 'cuisines' | 'photos' | 'guides'
-  | 'pricing' | 'orders' | 'health' | 'promotions' | 'notifications';
+  | 'pricing' | 'orders' | 'health' | 'promotions' | 'notifications' | 'messages';
 
 export const ROLE_LABEL: Record<Role, string> = {
   user: 'Utilisateur',
@@ -20,7 +20,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 const MATRIX: Record<Exclude<Role, 'user'>, Partial<Record<AdminResource, 'read' | 'write'>>> = {
   admin: {
     stats: 'write', users: 'write', recipes: 'write', ingredients: 'write', cuisines: 'write', photos: 'write', guides: 'write',
-    pricing: 'write', orders: 'read', health: 'write', promotions: 'write', notifications: 'write',
+    pricing: 'write', orders: 'read', health: 'write', promotions: 'write', notifications: 'write', messages: 'write',
   },
   culinary_editor: { stats: 'read', recipes: 'write', ingredients: 'write', cuisines: 'write', photos: 'write', guides: 'read' },
   health_reviewer: { stats: 'read', health: 'write', recipes: 'read' },

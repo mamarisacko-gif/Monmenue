@@ -7,8 +7,12 @@ import { CUISINES, CATEGORY_LABEL, DIET_LABEL, SLOTS, SLOT_LABEL } from '../data
 import { RecipeCard } from '../components/RecipeCard';
 import { Chip, EmptyState, Input, Notice, PageHeader } from '../components/ui';
 import type { CuisineId, Diet, Difficulty, MealSlot, RecipeCategory } from '../lib/types';
+import { useSeo } from '../lib/seo';
 
 export default function Recipes({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
+  useSeo(favoritesOnly
+    ? { title: 'Mes favoris', description: 'Les recettes que vous avez gardées.', noindex: true }
+    : { title: 'Recettes africaines et européennes', description: 'Recettes du Mali, du Sénégal, de Côte d’Ivoire, d’Afrique centrale, du Maghreb et d’Europe, avec quantités ajustées à votre foyer.' });
   const { published } = useContent();
   const { favorites, has } = useApp();
   const [params, setParams] = useSearchParams();

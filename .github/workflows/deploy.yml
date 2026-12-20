@@ -23,7 +23,13 @@ jobs:
       # Ne jamais mettre ici la clé service_role ni une clé de paiement.
       VITE_SUPABASE_URL: https://jsriaznyhxssbzioibgy.supabase.co
       VITE_SUPABASE_ANON_KEY: sb_publishable_BBt3RJ2Wmve32VCRQKuuXQ_WBwssR5u
+      # Adresse publique : à remplacer le jour où MonMenu aura son domaine (VITE_BASE_PATH=/).
+      VITE_BASE_PATH: /Monmenue/
+      VITE_SITE_URL: https://mamarisacko-gif.github.io/Monmenue
+      # Coordonnées par défaut (variables du dépôt, facultatives) ; l'administration peut les remplacer.
       VITE_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+      VITE_CONTACT_WHATSAPP: ${{ vars.CONTACT_WHATSAPP }}
+      VITE_CONTACT_RESPONSE_TIME: ${{ vars.CONTACT_RESPONSE_TIME }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,6 +38,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # Chromium sert au pré-rendu des pages publiques (scripts/prerender.mjs).
+      - run: npx playwright install --with-deps chromium
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

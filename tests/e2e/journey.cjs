@@ -1,5 +1,5 @@
 const { chromium, devices } = require('playwright');
-const BASE = process.env.E2E_BASE ?? 'http://localhost:4173/';
+const BASE = process.env.E2E_BASE ?? 'http://localhost:4173/Monmenue/';
 const SHOTS = require('path').join(__dirname, 'screenshots'); require('fs').mkdirSync(SHOTS, { recursive: true });
 const assert = (c, m) => { if (!c) throw new Error('ÉCHEC: ' + m); console.log('  ✓', m); };
 const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('monmenu.state.v1') || '{}'));
@@ -19,7 +19,7 @@ async function run(name, opts) {
   await p.goto(BASE);
   await p.getByRole('link', { name: /Composer mon menu/ }).first().click();
   await p.getByRole('heading', { level: 1 }).waitFor();
-  assert(p.url().includes('#/demarrer'), 'le bouton principal ouvre l’onboarding');
+  assert(p.url().includes('/demarrer'), 'le bouton principal ouvre l’onboarding');
   // Étape 1 : pays = Sénégal
   await p.locator('#pref-country').selectOption('SN');
   for (let i = 0; i < 6; i++) {
@@ -28,7 +28,7 @@ async function run(name, opts) {
     if (/Voir mon menu/.test(label)) { await btn.click(); break; }
     await btn.click();
   }
-  await p.waitForURL(/#\/app$/);
+  await p.waitForURL(/\/app$/);
   let s = await state(p);
   assert(s.prefs.onboarded && s.prefs.country === 'SN', 'préférences enregistrées (Sénégal, onboarded)');
   assert(s.dailyPlan && s.dailyPlan.days.length === 1, 'menu du jour généré');
@@ -43,7 +43,7 @@ async function run(name, opts) {
   assert(s.dailyPlan.days[0].meals.lunch.recipeId !== before, 'remplacement du déjeuner');
 
   // 3. Menus : générer 7 jours, verrouiller, régénérer
-  await p.goto(BASE + '#/app/menus');
+  await p.goto(BASE + 'app/menus');
   await p.getByRole('button', { name: /^7 jours/ }).click().catch(() => {});
   await p.getByRole('button', { name: /Composer le menu/ }).click();
   await p.waitForTimeout(400);
@@ -79,33 +79,33 @@ async function run(name, opts) {
   await p.screenshot({ path: `${SHOTS}/j-${name}-courses.png` });
 
   // 5. Favori + persistance après rechargement
-  await p.goto(BASE + '#/app/recettes/thieboudienne');
+  await p.goto(BASE + 'app/recettes/thieboudienne');
   await p.getByRole('button', { name: 'Ajouter aux favoris' }).first().click();
   await p.reload();
   await p.waitForTimeout(500);
   s = await state(p);
   assert(s.favorites.includes('thieboudienne'), 'favori conservé après rechargement');
   assert(s.shoppingList.items.find((i) => i.id === first.id).checked && s.currentPlan.days.length === 7, 'menu et liste conservés après rechargement');
-  await p.goto(BASE + '#/app/favoris');
+  await p.goto(BASE + 'app/favoris');
   assert(await p.getByText('Thiéboudienne').first().waitFor().then(() => true, () => false), 'page favoris affiche la recette');
 
   // 6. Boutique : pas de paiement simulé
-  await p.goto(BASE + '#/app/boutique');
+  await p.goto(BASE + 'app/boutique');
   await p.getByRole('link').filter({ hasText: /30 jours de menus africains/ }).first().click();
   assert(await p.getByText('Paiement non configuré', { exact: true }).first().waitFor().then(() => true, () => false), 'paiement non simulé en mode local');
   assert(!(await p.getByRole('button', { name: /Télécharger/ }).count()), 'aucun téléchargement sans paiement');
 
   // 7. Santé : aucun contenu non validé publié
-  await p.goto(BASE + '#/app/sante'); await p.getByRole('heading', { level: 1 }).waitFor();
+  await p.goto(BASE + 'app/sante'); await p.getByRole('heading', { level: 1 }).waitFor();
   const body = await p.locator('main').textContent();
   assert(!/Les cinq clés/.test(body), 'les brouillons santé ne sont pas visibles publiquement');
 
   // 8. Impression
-  await p.goto(BASE + '#/imprimer/menu'); await p.locator('table').waitFor();
+  await p.goto(BASE + 'imprimer/menu'); await p.locator('table').waitFor();
   assert((await p.locator('table tbody tr').count()) === 7, 'vue imprimable : 7 jours');
 
   // 9. Compte : export JSON
-  await p.goto(BASE + '#/app/compte'); await p.getByRole('heading', { level: 1 }).waitFor();
+  await p.goto(BASE + 'app/compte'); await p.getByRole('heading', { level: 1 }).waitFor();
   const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: /Exporter mes données/ }).click()]);
   assert(/monmenu-mes-donnees/.test(dl.suggestedFilename()), 'export des données téléchargé');
 

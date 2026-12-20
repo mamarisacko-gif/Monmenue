@@ -11,6 +11,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { logConsent } from '../state/sync';
 import type { NotificationChannel, NotificationTopic } from '../lib/types';
 import type { PriceUnit } from '../lib/prices';
+import { useSeo } from '../lib/seo';
 
 const CHANNELS: { id: NotificationChannel; label: string; status: 'ready' | 'partial' | 'soon'; note: string }[] = [
   { id: 'in_app', label: 'Dans l’application', status: 'ready', note: 'Messages affichés dans l’onglet Notifications.' },
@@ -30,6 +31,7 @@ const PRICE_UNITS: { id: PriceUnit; label: string }[] = [
 ];
 
 export default function Account() {
+  useSeo({ title: 'Mon compte', description: 'Réglages du foyer, préférences, abonnement et données de votre compte MonMenu.', noindex: true });
   const { hash } = useLocation();
   useEffect(() => {
     if (hash) window.setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }), 50);
@@ -269,7 +271,7 @@ function PrivacyPanel() {
       </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" onClick={exportData}><Download className="h-4 w-4" /> Exporter mes données (JSON)</Button>
-        <Button variant="danger" onClick={() => setConfirm(true)}><Trash2 className="h-4 w-4" /> {session ? 'Supprimer mon compte' : 'Effacer les données de cet appareil'}</Button>
+        <Button variant="danger" className="h-auto min-h-12 max-w-full whitespace-normal py-2 text-center" onClick={() => setConfirm(true)}><Trash2 className="h-4 w-4 shrink-0" aria-hidden /> {session ? 'Supprimer mon compte' : 'Effacer les données de cet appareil'}</Button>
       </div>
       <Sheet open={confirm} onClose={() => setConfirm(false)} title={session ? 'Supprimer définitivement mon compte' : 'Effacer les données locales'}>
         <p className="text-sm text-ink-700">

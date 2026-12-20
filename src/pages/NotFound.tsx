@@ -1,6 +1,8 @@
 import { Logo, ButtonLink } from '../components/ui';
+import { useSeo } from '../lib/seo';
 
 export default function NotFound() {
+  useSeo({ title: 'Page introuvable', description: 'Cette adresse ne correspond à aucune page de MonMenu.', noindex: true });
   return (
     <div className="grid min-h-dvh place-items-center bg-cream px-5 text-center">
       <div className="max-w-sm">

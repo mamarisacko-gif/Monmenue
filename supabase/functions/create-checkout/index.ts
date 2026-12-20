@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
   try {
     const checkout = await provider.createCheckout({
       orderId: order.id, amount, currency, description: label, customerEmail: profile?.email ?? null,
-      returnUrl: `${site}/#/paiement/retour?commande=${order.id}`,
+      returnUrl: `${site}/paiement/retour?commande=${order.id}`,
       notifyUrl: `${fnBase}/payment-webhook?provider=${provider.id}`,
     });
     await db.from('orders').update({ provider_ref: checkout.providerRef }).eq('id', order.id);

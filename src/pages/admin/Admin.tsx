@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, BarChart3, BookOpen, Carrot, Globe2, FileText, BadgePercent, Receipt, HeartPulse, Tag, Bell, Users, ShieldAlert, Plus, Trash2, Pencil,
+  ArrowLeft, BarChart3, BookOpen, Carrot, Globe2, FileText, BadgePercent, Receipt, HeartPulse, Tag, Bell, Users, ShieldAlert, Plus, Trash2, Pencil, Inbox,
 } from 'lucide-react';
 import { useAuth, useContent } from '../../state/AppProvider';
 import { can, ROLE_LABEL, type AdminResource } from '../../lib/permissions';
@@ -15,6 +15,8 @@ import type { AdminUser, NotificationTemplate } from '../../state/contentRepo';
 import { AdminSection, ReadOnlyNote, useAdminAction } from './kit';
 import { RecipesAdmin, IngredientsAdmin, GuidesAdmin } from './CatalogAdmin';
 import { HealthAdmin } from './HealthAdmin';
+import { ContactAdmin } from './ContactAdmin';
+import { useSeo } from '../../lib/seo';
 
 const TABS: { id: AdminResource; label: string; icon: typeof BarChart3 }[] = [
   { id: 'stats', label: 'Statistiques', icon: BarChart3 },
@@ -27,10 +29,12 @@ const TABS: { id: AdminResource; label: string; icon: typeof BarChart3 }[] = [
   { id: 'health', label: 'Contenus santé', icon: HeartPulse },
   { id: 'promotions', label: 'Promotions', icon: Tag },
   { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'messages', label: 'Contact et messages', icon: Inbox },
   { id: 'users', label: 'Utilisateurs', icon: Users },
 ];
 
 export default function Admin() {
+  useSeo({ title: 'Administration', description: 'Espace d’administration MonMenu.', noindex: true });
   const { roles, configured, session, ready } = useAuth();
   const [params, setParams] = useSearchParams();
   const allowed = TABS.filter((t) => can(roles, t.id));
@@ -45,7 +49,7 @@ export default function Admin() {
       <header className="sticky top-0 z-30 border-b border-ink/[.06] bg-cream/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <Link to="/" aria-label="Accueil"><Logo /></Link>
+            <Link to="/" aria-label="MonMenu, accueil" className="inline-flex min-h-11 items-center"><Logo /></Link>
             <Badge tone="olive">Administration</Badge>
           </div>
           <div className="flex items-center gap-3 text-sm">
@@ -77,6 +81,7 @@ export default function Admin() {
         {tab.id === 'health' && <HealthAdmin />}
         {tab.id === 'promotions' && <PromotionsAdmin />}
         {tab.id === 'notifications' && <TemplatesAdmin />}
+        {tab.id === 'messages' && <ContactAdmin />}
         {tab.id === 'users' && <UsersAdmin />}
       </main>
     </div>

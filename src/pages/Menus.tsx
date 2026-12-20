@@ -12,6 +12,7 @@ import { Button, Card, Chip, EmptyState, Field, Input, Notice, PageHeader, btn }
 import { planToText, shareText, whatsappLink } from '../lib/share';
 import { formatMoney } from '../lib/money';
 import type { MealPlan, MealSlot } from '../lib/types';
+import { useSeo } from '../lib/seo';
 
 const DURATIONS = [
   { days: 1, label: '1 jour', feature: 'daily_menu' as const },
@@ -26,6 +27,7 @@ function nextMonday(): string {
 }
 
 export default function Menus() {
+  useSeo({ title: 'Mes menus', description: 'Votre menu de la semaine, repas par repas.', noindex: true });
   const app = useApp();
   const toast = useToast();
   const nav = useNavigate();
@@ -82,8 +84,8 @@ export default function Menus() {
       <PageHeader title="La semaine" subtitle="Composez un menu, gardez les plats qui vous plaisent et laissez MonMenu proposer le reste." />
 
       <div className="mb-6 inline-flex rounded-full bg-sand p-1 print:hidden" role="tablist" aria-label="Menus">
-        <button role="tab" aria-selected={tab === 'current'} onClick={() => setTab('current')} className={`press h-10 rounded-full px-4 text-sm font-semibold transition-colors duration-150 ${tab === 'current' ? 'bg-white text-ink' : 'text-ink-700'}`}>Menu en cours</button>
-        <button role="tab" aria-selected={tab === 'saved'} onClick={() => setTab('saved')} className={`press h-10 rounded-full px-4 text-sm font-semibold transition-colors duration-150 ${tab === 'saved' ? 'bg-white text-ink' : 'text-ink-700'}`}>
+        <button role="tab" aria-selected={tab === 'current'} onClick={() => setTab('current')} className={`press h-11 rounded-full px-4 text-sm font-semibold transition-colors duration-150 ${tab === 'current' ? 'bg-white text-ink' : 'text-ink-700'}`}>Menu en cours</button>
+        <button role="tab" aria-selected={tab === 'saved'} onClick={() => setTab('saved')} className={`press h-11 rounded-full px-4 text-sm font-semibold transition-colors duration-150 ${tab === 'saved' ? 'bg-white text-ink' : 'text-ink-700'}`}>
           Enregistrés <span className="tnum">({app.savedPlans.length})</span>
         </button>
       </div>
@@ -104,7 +106,7 @@ export default function Menus() {
                 </div>
               </Field>
               <Field label="À partir du" htmlFor="start">
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Input id="start" type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} className="w-auto" />
                   <Button variant="ghost" onClick={() => setStart(nextMonday())}>Lundi prochain</Button>
                 </div>

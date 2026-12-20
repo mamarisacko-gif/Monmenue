@@ -61,8 +61,8 @@ export function MealCard({ slot, item, recipe, onReplace, onToggleLock, onPick, 
 
   if (variant === 'row') {
     return (
-      <div className={`grid grid-cols-[68px_minmax(0,1fr)_auto] items-center gap-3 rounded-panel bg-white p-2 pr-2.5 ring-1 ${stretch ? 'lg:h-full lg:grid-cols-[minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)_auto] lg:p-2.5' : ''} ${item.locked ? 'ring-2 ring-terra-400' : 'ring-ink/[.06]'}`}>
-        <Link to={href} className={`aspect-square w-[68px] overflow-hidden rounded-[0.9rem] bg-sand ${stretch ? 'lg:relative lg:col-span-2 lg:aspect-auto lg:h-full lg:min-h-[120px] lg:w-full' : ''}`} tabIndex={-1} aria-hidden>
+      <div className={`grid grid-cols-[68px_minmax(0,1fr)_auto] items-center gap-3 rounded-panel max-[399px]:grid-cols-[56px_minmax(0,1fr)] max-[399px]:gap-x-2.5 max-[399px]:gap-y-1 bg-white p-2 pr-2.5 ring-1 ${stretch ? 'lg:h-full lg:grid-cols-[minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)_auto] lg:p-2.5' : ''} ${item.locked ? 'ring-2 ring-terra-400' : 'ring-ink/[.06]'}`}>
+        <Link to={href} className={`aspect-square w-[68px] overflow-hidden max-[399px]:w-[56px] rounded-[0.9rem] bg-sand ${stretch ? 'lg:relative lg:col-span-2 lg:aspect-auto lg:h-full lg:min-h-[120px] lg:w-full' : ''}`} tabIndex={-1} aria-hidden>
           <RecipeVisual recipe={recipe} sizes={stretch ? '(min-width: 1024px) 420px, 68px' : '68px'} alt="" className={stretch ? 'lg:absolute lg:inset-0' : ''} />
         </Link>
         <Link to={href} className={`min-w-0 py-1 ${stretch ? 'lg:px-1.5' : ''}`}>
@@ -70,7 +70,8 @@ export function MealCard({ slot, item, recipe, onReplace, onToggleLock, onPick, 
           <span className="line-clamp-2 font-bold leading-snug text-ink [overflow-wrap:anywhere]" title={recipe.name}>{recipe.name}</span>
           <Meta recipe={recipe} />
         </Link>
-        <div className="flex shrink-0 items-center gap-1.5">
+        {/* Sous 400 px, les actions passent sous le nom du plat pour lui laisser toute la largeur. */}
+        <div className="flex shrink-0 items-center gap-1.5 max-[399px]:col-span-2 max-[399px]:justify-end print:hidden">
           <Actions slot={slot} item={item} onReplace={onReplace} onToggleLock={onToggleLock} onPick={onPick} compact />
         </div>
       </div>
@@ -116,8 +117,8 @@ export function MealCard({ slot, item, recipe, onReplace, onToggleLock, onPick, 
 }
 
 function Actions({ slot, item, onReplace, onToggleLock, onPick, compact }: Pick<Props, 'slot' | 'item' | 'onReplace' | 'onToggleLock' | 'onPick'> & { compact?: boolean }) {
-  const pill = 'press inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold';
-  const icon = 'press grid h-10 w-10 shrink-0 place-items-center rounded-full';
+  const pill = 'press inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold';
+  const icon = 'press grid h-11 w-11 shrink-0 place-items-center rounded-full';
   return (
     <>
       {onReplace &&
