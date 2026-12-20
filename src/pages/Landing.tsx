@@ -248,7 +248,7 @@ export default function Landing() {
             <div className="flex items-start gap-3">
               <Store className="mt-0.5 h-6 w-6 shrink-0 text-terra-700" aria-hidden />
               <p className="max-w-2xl text-[15px]">
-                <strong>Guides PDF.</strong> Trente jours de menus africains ou européens, l’organisation des repas en famille… à partir de 2 500 FCFA.
+                <strong>Guides PDF.</strong> Trente jours de menus africains ou européens, l’organisation des repas en famille… à partir de 2 000 FCFA.
               </p>
             </div>
             <ButtonLink to="/app/boutique" variant="secondary" size="sm">Voir les guides</ButtonLink>

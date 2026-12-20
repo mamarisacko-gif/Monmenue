@@ -2,7 +2,7 @@
 // vérification auprès du prestataire, choix du prestataire, arrondis des promotions.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  applyPercentOff, cinetpay, hmacHex, providersFor, stripe, verifyStripeSignature,
+  applyPercentOff, cinetpay, hmacHex, manualPaymentAvailable, providersFor, stripe, verifyStripeSignature,
 } from '../supabase/functions/_shared/payments';
 
 const ENV: Record<string, string> = {};
@@ -112,5 +112,22 @@ describe('code promotionnel', () => {
     expect(applyPercentOff(1500, 33, 'XOF')).toBe(1005);
     expect(applyPercentOff(4.99, 20, 'EUR')).toBe(3.99);
     expect(applyPercentOff(1500, 100, 'XOF')).toBe(0);
+  });
+});
+
+describe('paiement manuel', () => {
+  const on = { enabled: true, instructions: 'Orange Money ou Wave' };
+  it('est proposé en franc CFA UEMOA quand il est activé avec des consignes', () => {
+    expect(manualPaymentAvailable(on, 'XOF')).toBe(true);
+  });
+  it('n’est pas proposé en euros, en XAF ou sans pays', () => {
+    expect(manualPaymentAvailable(on, 'EUR')).toBe(false);
+    expect(manualPaymentAvailable(on, 'XAF')).toBe(false);
+    expect(manualPaymentAvailable(on, null)).toBe(false);
+  });
+  it('n’est pas proposé s’il est désactivé ou sans consignes', () => {
+    expect(manualPaymentAvailable({ ...on, enabled: false }, 'XOF')).toBe(false);
+    expect(manualPaymentAvailable({ enabled: true, instructions: '  ' }, 'XOF')).toBe(false);
+    expect(manualPaymentAvailable(undefined, 'XOF')).toBe(false);
   });
 });

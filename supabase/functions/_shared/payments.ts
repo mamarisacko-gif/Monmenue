@@ -173,6 +173,14 @@ export function providerFor(currency: string): PaymentProvider | null {
 }
 
 /** Montant après code promotionnel : centimes pour l'euro, multiple de 5 pour le FCFA (exigence des opérateurs). */
+/** Devises acceptées par le paiement manuel (Orange Money / Wave au Mali : franc CFA de l'UEMOA uniquement). */
+export const MANUAL_PAYMENT_CURRENCIES = ['XOF'];
+
+/** Le paiement manuel est proposé si l'administration l'a activé, a saisi des consignes, et si la devise est acceptée. */
+export function manualPaymentAvailable(manual: { enabled?: boolean; instructions?: string } | null | undefined, currency: string | null): boolean {
+  return Boolean(currency && MANUAL_PAYMENT_CURRENCIES.includes(currency) && manual?.enabled && manual.instructions?.trim());
+}
+
 export function applyPercentOff(amount: number, percentOff: number, currency: string): number {
   if (currency === 'EUR') return Math.round(amount * (100 - percentOff)) / 100;
   return Math.round((amount * (100 - percentOff)) / 500) * 5;

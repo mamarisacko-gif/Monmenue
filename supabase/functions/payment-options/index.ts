@@ -2,7 +2,7 @@
 // Moyens de paiement réellement disponibles pour la devise du compte. Aucune clé n'est renvoyée :
 // seulement l'identifiant du moyen, son libellé et s'il fonctionne en mode test.
 import { adminClient, cors, json, requireUser } from '../_shared/http.ts';
-import { PROVIDERS, providersFor } from '../_shared/payments.ts';
+import { PROVIDERS, manualPaymentAvailable, providersFor } from '../_shared/payments.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) });
@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
   const methods = currency
     ? providersFor(currency).map((p) => ({ id: p.id, label: p.label, testMode: p.mode() === 'test' }))
     : [];
-  if (currency && manual?.enabled && manual.instructions?.trim()) {
+  if (manualPaymentAvailable(manual, currency)) {
     methods.push({ id: 'manual', label: 'Paiement manuel (validé par notre équipe)', testMode: false });
   }
 
