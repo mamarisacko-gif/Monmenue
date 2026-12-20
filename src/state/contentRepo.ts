@@ -1,5 +1,6 @@
 import type {
-  EditorialReview, Guide, HealthArticle, HealthStatus, Ingredient, Order, PlanOffer, Promotion, Recipe, Role, Unit,
+  AuditEntry, EditorialReview, Guide, HealthArticle, HealthStatus, Ingredient, ManualPaymentSettings, Order, OrderEvent, PlanOffer,
+  Promotion, Recipe, Role, SellerSettings, Subscription, Unit,
 } from '../lib/types';
 import { DEMO_RECIPES } from '../data/recipes';
 import { INGREDIENTS } from '../data/ingredients';
@@ -30,7 +31,15 @@ export interface AdminUser {
   tier: string;
 }
 
-export interface AppSettings { previewUnlockAll: boolean; contact?: ContactSettings }
+export interface AppSettings {
+  /** Version pilote : toutes les fonctionnalités débloquées pour tous, le temps des tests. */
+  previewUnlockAll: boolean;
+  contact?: ContactSettings;
+  manualPayment?: ManualPaymentSettings;
+  seller?: SellerSettings;
+}
+
+export type SettingKey = 'preview_unlock_all' | 'manual_payment' | 'seller';
 
 export interface ContentSnapshot {
   recipes: Recipe[];
@@ -67,9 +76,17 @@ export interface ContentRepo {
   saveTemplate(t: NotificationTemplate): Promise<void>;
   deleteTemplate(id: string): Promise<void>;
   listOrders(): Promise<Order[]>;
+  listOrderEvents(orderId: string): Promise<OrderEvent[]>;
+  confirmManualOrder(orderId: string, note: string): Promise<string>;
+  refundOrder(orderId: string, amount: number, reason: string): Promise<void>;
+  cancelOrder(orderId: string, reason: string): Promise<void>;
+  listSubscriptions(): Promise<Subscription[]>;
+  grantPilot(userId: string, tier: 'premium' | 'family', days: number, note: string): Promise<void>;
+  endSubscription(id: string): Promise<void>;
+  listAudit(): Promise<AuditEntry[]>;
   listUsers(): Promise<AdminUser[]>;
   setRole(userId: string, role: Role, enabled: boolean): Promise<void>;
-  setSetting(key: 'preview_unlock_all', value: boolean): Promise<void>;
+  setSetting(key: SettingKey, value: boolean | ManualPaymentSettings | SellerSettings): Promise<void>;
   saveContact(c: ContactSettings): Promise<void>;
   /** Formulaire de contact : enregistré côté serveur (table support_requests), jamais simulé. */
   sendSupportRequest(r: SupportRequestInput): Promise<void>;
@@ -136,6 +153,8 @@ export function bundledSnapshot(): ContentSnapshot {
   };
 }
 
+const NEEDS_SERVER = 'Les paiements et abonnements nécessitent le serveur Supabase : rien n’est simulé en démonstration.';
+
 export const localRepo: ContentRepo = {
   mode: 'local',
   async load() {
@@ -190,9 +209,25 @@ export const localRepo: ContentRepo = {
   async saveTemplate(t) { patch('templates', (l) => upsert(l, t), []); },
   async deleteTemplate(id) { patch('templates', (l) => l.filter((t) => t.id !== id), []); },
   async listOrders() { return []; },
+  async listOrderEvents() { return []; },
+  async confirmManualOrder() { throw new Error(NEEDS_SERVER); },
+  async refundOrder() { throw new Error(NEEDS_SERVER); },
+  async cancelOrder() { throw new Error(NEEDS_SERVER); },
+  async listSubscriptions() { return []; },
+  async grantPilot() { throw new Error(NEEDS_SERVER); },
+  async endSubscription() { throw new Error(NEEDS_SERVER); },
+  async listAudit() { return []; },
   async listUsers() { return []; },
   async setRole() { throw new Error('La gestion des rôles nécessite Supabase.'); },
-  async setSetting(_key, value) { const o = readOverlay(); o.settings = { ...o.settings, previewUnlockAll: value }; writeOverlay(o); },
+  async setSetting(key, value) {
+    const o = readOverlay();
+    const cur: AppSettings = { previewUnlockAll: o.settings?.previewUnlockAll ?? false, ...o.settings };
+    if (key === 'preview_unlock_all') cur.previewUnlockAll = value as boolean;
+    else if (key === 'manual_payment') cur.manualPayment = value as ManualPaymentSettings;
+    else cur.seller = value as SellerSettings;
+    o.settings = cur;
+    writeOverlay(o);
+  },
   async saveContact(c) { const o = readOverlay(); o.settings = { previewUnlockAll: o.settings?.previewUnlockAll ?? true, contact: c }; writeOverlay(o); },
   async sendSupportRequest() {
     throw new Error('L’envoi de messages n’est pas disponible dans la version de démonstration : utilisez WhatsApp ou l’e-mail indiqués sur cette page.');
@@ -241,8 +276,23 @@ const toRecipe = (r: Row, ings: Row[], steps: Row[]): Recipe => ({
 const toGuide = (g: Row): Guide => ({
   id: g.id, title: g.title, subtitle: g.subtitle, description: g.description, highlights: g.highlights ?? [],
   extract: { title: g.extract_title, body: g.extract_body, isDemo: g.extract_is_demo }, priceFcfa: g.price_fcfa,
+  benefit: g.benefit ?? '', contents: g.contents ?? [], audience: g.audience ?? '', pages: g.pages ?? null,
+  faq: Array.isArray(g.faq) ? g.faq.filter((f: Row) => f && typeof f.q === 'string' && typeof f.a === 'string') : [],
   priceEur: g.price_eur === null ? null : Number(g.price_eur), cover: g.cover, storagePath: g.storage_path, published: g.published,
   exclusiveFamily: g.exclusive_family,
+});
+
+export const toOrder = (o: Row): Order => ({
+  id: o.id, userId: o.user_id, userEmail: o.user_email, kind: o.kind, productId: o.product_id, amount: Number(o.amount), currency: o.currency,
+  provider: o.provider, providerRef: o.provider_ref, status: o.status, createdAt: o.created_at, paidAt: o.paid_at ?? null,
+  receiptNumber: o.receipt_number ?? null, reviewReason: o.review_reason ?? null, customerReference: o.customer_reference ?? null,
+  refundedAmount: o.refunded_amount === null || o.refunded_amount === undefined ? null : Number(o.refunded_amount),
+  refundedAt: o.refunded_at ?? null, refundReason: o.refund_reason ?? null, adminNote: o.admin_note ?? null, promotionCode: o.promotion_code ?? null,
+});
+
+export const toSubscription = (s: Row): Subscription => ({
+  id: s.id, userId: s.user_id, tier: s.tier, status: s.status, currentPeriodEnd: s.current_period_end, orderId: s.order_id,
+  provider: s.provider, note: s.note ?? null, createdAt: s.created_at,
 });
 
 const toHealth = (a: Row): HealthArticle => ({
@@ -281,6 +331,8 @@ export function supabaseRepo(): ContentRepo {
         settings: {
           previewUnlockAll: must(settings).find((s: Row) => s.key === 'preview_unlock_all')?.value === true,
           contact: (must(settings).find((s: Row) => s.key === 'contact')?.value as ContactSettings | undefined) ?? undefined,
+          manualPayment: (must(settings).find((s: Row) => s.key === 'manual_payment')?.value as ManualPaymentSettings | undefined) ?? undefined,
+          seller: (must(settings).find((s: Row) => s.key === 'seller')?.value as SellerSettings | undefined) ?? undefined,
         },
       };
     },
@@ -313,6 +365,7 @@ export function supabaseRepo(): ContentRepo {
         id: g.id, title: g.title, subtitle: g.subtitle, description: g.description, highlights: g.highlights, extract_title: g.extract.title,
         extract_body: g.extract.body, extract_is_demo: g.extract.isDemo, price_fcfa: g.priceFcfa, price_eur: g.priceEur, cover: g.cover,
         storage_path: g.storagePath, published: g.published, exclusive_family: g.exclusiveFamily, updated_at: new Date().toISOString(),
+        benefit: g.benefit, contents: g.contents, audience: g.audience, pages: g.pages, faq: g.faq,
       }));
     },
     async saveOffer(o) {
@@ -344,10 +397,10 @@ export function supabaseRepo(): ContentRepo {
     },
     async listPromotions() {
       const rows = must(await db.from('promotions').select('*').order('created_at', { ascending: false }));
-      return rows.map((p: Row) => ({ id: p.id, code: p.code, description: p.description, percentOff: p.percent_off, validUntil: p.valid_until, active: p.active }));
+      return rows.map((p: Row) => ({ id: p.id, code: p.code, description: p.description, percentOff: p.percent_off, validUntil: p.valid_until, active: p.active, maxRedemptions: p.max_redemptions ?? null }));
     },
     async savePromotion(p) {
-      const row = { code: p.code, description: p.description, percent_off: p.percentOff, valid_until: p.validUntil || null, active: p.active };
+      const row = { code: p.code, description: p.description, percent_off: p.percentOff, valid_until: p.validUntil || null, active: p.active, max_redemptions: p.maxRedemptions || null };
       if (p.id.startsWith('new')) must(await db.from('promotions').insert(row));
       else must(await db.from('promotions').update(row).eq('id', p.id));
     },
@@ -363,10 +416,28 @@ export function supabaseRepo(): ContentRepo {
     },
     async deleteTemplate(id) { must(await db.from('notification_templates').delete().eq('id', id)); },
     async listOrders() {
-      const rows = must(await db.from('orders').select('*').order('created_at', { ascending: false }).limit(200));
-      return rows.map((o: Row) => ({
-        id: o.id, userId: o.user_id, userEmail: o.user_email, kind: o.kind, productId: o.product_id, amount: Number(o.amount), currency: o.currency,
-        provider: o.provider, providerRef: o.provider_ref, status: o.status, createdAt: o.created_at,
+      const rows = must(await db.from('orders').select('*').order('created_at', { ascending: false }).limit(500));
+      return rows.map(toOrder);
+    },
+    async listOrderEvents(orderId) {
+      const rows = must(await db.from('order_events').select('*').eq('order_id', orderId).order('at'));
+      return rows.map((e: Row) => ({ id: e.id, orderId: e.order_id, at: e.at, actor: e.actor, kind: e.kind, details: e.details ?? {} }));
+    },
+    async confirmManualOrder(orderId, note) {
+      return must(await db.rpc('admin_confirm_manual_order', { p_order: orderId, p_note: note })) as string;
+    },
+    async refundOrder(orderId, amount, reason) { must(await db.rpc('admin_refund_order', { p_order: orderId, p_amount: amount, p_reason: reason })); },
+    async cancelOrder(orderId, reason) { must(await db.rpc('admin_cancel_order', { p_order: orderId, p_reason: reason })); },
+    async listSubscriptions() {
+      const rows = must(await db.from('subscriptions').select('*').order('current_period_end', { ascending: false }).limit(500));
+      return rows.map(toSubscription);
+    },
+    async grantPilot(userId, tier, days, note) { must(await db.rpc('admin_grant_pilot', { p_user: userId, p_tier: tier, p_days: days, p_note: note })); },
+    async endSubscription(id) { must(await db.rpc('admin_end_subscription', { p_sub: id })); },
+    async listAudit() {
+      const rows = must(await db.from('admin_audit_log').select('*').order('at', { ascending: false }).limit(300));
+      return rows.map((a: Row) => ({
+        id: a.id, at: a.at, actorEmail: a.actor_email, action: a.action, targetTable: a.target_table, targetId: a.target_id, details: a.details ?? {},
       }));
     },
     async listUsers() {

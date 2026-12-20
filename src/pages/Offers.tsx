@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Check, Loader2 } from 'lucide-react';
-import { useApp, useAuth, useContent, useToast } from '../state/AppProvider';
-import { callFunction, isSupabaseConfigured } from '../lib/supabase';
+import { Check } from 'lucide-react';
+import { useApp, useAuth, useContent } from '../state/AppProvider';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { CheckoutSheet, type CheckoutProduct } from '../components/Checkout';
+import { SubscriptionCard } from './Purchases';
 import { formatMoney } from '../lib/money';
 import { Badge, Button, Notice, PageHeader } from '../components/ui';
 import type { PlanOffer } from '../lib/types';
@@ -13,33 +14,26 @@ export default function Offers() {
   const { offers } = useContent();
   const app = useApp();
   const { session } = useAuth();
-  const toast = useToast();
-  const nav = useNavigate();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [checkout, setCheckout] = useState<CheckoutProduct | null>(null);
 
   const price = (o: PlanOffer) => {
     if (o.id === 'free') return app.zone === 'europe' ? '0 €' : '0 FCFA';
-    if (app.zone === 'europe') return o.priceEur === null ? null : formatMoney(o.priceEur, 'EUR');
+    if (app.zone === 'europe') return o.priceEur === null || o.priceEur <= 0 ? null : formatMoney(o.priceEur, 'EUR');
+    if (o.priceFcfa <= 0) return null;
+    // Le franc CFA d'Afrique de l'Ouest (XOF) et celui d'Afrique centrale (XAF) ont la même valeur : même tarif.
     return formatMoney(o.priceFcfa, app.currency === 'XAF' ? 'XAF' : 'XOF');
-  };
-
-  const subscribe = async (o: PlanOffer) => {
-    if (!session) return nav('/connexion?retour=/app/offres');
-    setBusy(o.id);
-    const res = await callFunction<{ redirectUrl: string }>('create-checkout', { kind: 'subscription', productId: o.id });
-    setBusy(null);
-    if (res.data?.redirectUrl) window.location.href = res.data.redirectUrl;
-    else toast(res.error ?? 'Le paiement n’a pas pu démarrer. Réessayez dans un instant.', 'error');
   };
 
   return (
     <div>
-      <PageHeader title="Offres" subtitle="Paiement au mois, sans engagement. L’abonnement couvre 30 jours à partir de la confirmation du paiement." />
+      <PageHeader title="Offres" subtitle="30 jours à la fois, sans prélèvement automatique ni engagement : vous payez quand vous voulez continuer." />
       {app.previewUnlock && (
-        <Notice tone="warn" className="mb-6" title="Aperçu de lancement">
-          Toutes les fonctionnalités Premium et Famille sont actuellement débloquées à titre de démonstration. Ce réglage est géré par l’administrateur.
+        <Notice tone="warn" className="mb-6" title="Version pilote">
+          Pendant la phase de test, toutes les fonctions Premium et Famille sont ouvertes à tous. Les achats restent possibles
+          et vos 30 jours ne commencent qu’à la confirmation du paiement.
         </Notice>
       )}
+      {session && app.subscription && <div className="mb-6"><SubscriptionCard /></div>}
       {app.zone === 'other' && (
         <Notice className="mb-6">Les tarifs de votre pays ne sont pas encore définis. Les prix ci-dessous sont ceux de la zone FCFA, à titre indicatif.</Notice>
       )}
@@ -61,10 +55,11 @@ export default function Offers() {
                   <li key={f} className="flex gap-2"><Check className={`mt-0.5 h-5 w-5 shrink-0 ${o.id === 'premium' ? 'text-terra-300' : 'text-olive-500'}`} aria-hidden />{f}</li>
                 ))}
               </ul>
-              {o.id !== 'free' && !current && (
+              {o.id !== 'free' && (
                 isSupabaseConfigured ? (
-                  <Button size="lg" variant={o.id === 'premium' ? 'accent' : 'primary'} className="mt-6 w-full" disabled={busy !== null || p === null} onClick={() => subscribe(o)}>
-                    {busy === o.id && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} {session ? `Passer à ${o.name}` : 'Me connecter pour m’abonner'}
+                  <Button size="lg" variant={o.id === 'premium' ? 'accent' : 'primary'} className="mt-6 w-full" disabled={p === null}
+                    onClick={() => p && setCheckout({ kind: 'subscription', productId: o.id, name: `${o.name}, 30 jours`, priceLabel: p })}>
+                    {!session ? 'Me connecter pour m’abonner' : current ? 'Ajouter 30 jours' : `Passer à ${o.name}`}
                   </Button>
                 ) : (
                   <p className={`mt-6 rounded-panel p-3 text-sm ${o.id === 'premium' ? 'bg-white/10' : 'bg-cream'}`}>
@@ -77,8 +72,10 @@ export default function Offers() {
         })}
       </div>
       <p className="mt-6 max-w-prose text-sm text-ink-500">
-        Un abonnement n’est activé qu’après confirmation du paiement par le serveur de MonMenu. Les moyens de paiement proposés dépendront du prestataire choisi (mobile money, carte bancaire).
+        Un abonnement n’est activé qu’après confirmation du paiement par le serveur de MonMenu. Si vous payez avant la fin de votre période,
+        les 30 jours s’ajoutent à la suite. Les moyens de paiement proposés dépendent de votre pays.
       </p>
+      <CheckoutSheet product={checkout} onClose={() => setCheckout(null)} />
     </div>
   );
 }

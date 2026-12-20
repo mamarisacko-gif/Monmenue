@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, BarChart3, BookOpen, Carrot, Globe2, FileText, BadgePercent, Receipt, HeartPulse, Tag, Bell, Users, ShieldAlert, Plus, Trash2, Pencil, Inbox,
+  ArrowLeft, BarChart3, BookOpen, Carrot, Globe2, FileText, BadgePercent, Receipt, HeartPulse, Tag, Bell, Users, ShieldAlert, Plus, Trash2, Pencil, Inbox, ScrollText,
 } from 'lucide-react';
 import { useAuth, useContent } from '../../state/AppProvider';
-import { can, ROLE_LABEL, type AdminResource } from '../../lib/permissions';
+import { can, canGrantRole, ROLE_LABEL, type AdminResource } from '../../lib/permissions';
 import { Badge, Button, Card, Field, Input, Logo, Notice, Select, Sheet, Textarea, Toggle } from '../../components/ui';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { formatMoney } from '../../lib/money';
 import { uid } from '../../lib/util';
 import { CUISINES, COUNTRIES, CATEGORY_LABEL, SHELF_LABEL } from '../../data/reference';
-import type { Order, PlanOffer, Promotion, Role } from '../../lib/types';
+import type { PlanOffer, Promotion, Role } from '../../lib/types';
 import type { AdminUser, NotificationTemplate } from '../../state/contentRepo';
 import { AdminSection, ReadOnlyNote, useAdminAction } from './kit';
 import { RecipesAdmin, IngredientsAdmin, GuidesAdmin } from './CatalogAdmin';
+import { AuditAdmin, OrdersAdmin, SubscriptionsPanel } from './CommerceAdmin';
 import { HealthAdmin } from './HealthAdmin';
 import { ContactAdmin } from './ContactAdmin';
 import { useSeo } from '../../lib/seo';
@@ -31,6 +32,7 @@ const TABS: { id: AdminResource; label: string; icon: typeof BarChart3 }[] = [
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'messages', label: 'Contact et messages', icon: Inbox },
   { id: 'users', label: 'Utilisateurs', icon: Users },
+  { id: 'audit', label: 'Journal', icon: ScrollText },
 ];
 
 export default function Admin() {
@@ -83,15 +85,18 @@ export default function Admin() {
         {tab.id === 'notifications' && <TemplatesAdmin />}
         {tab.id === 'messages' && <ContactAdmin />}
         {tab.id === 'users' && <UsersAdmin />}
+        {tab.id === 'audit' && <AuditAdmin />}
       </main>
     </div>
   );
 }
 
 const DEMO_ROLES: { label: string; roles: Role[] }[] = [
+  { label: 'Super-administrateur', roles: ['super_admin'] },
   { label: 'Administrateur', roles: ['admin'] },
   { label: 'Éditeur culinaire', roles: ['culinary_editor'] },
   { label: 'Relecteur santé', roles: ['health_reviewer'] },
+  { label: 'Assistance client', roles: ['support'] },
 ];
 
 function DemoRoleBar() {
@@ -121,7 +126,7 @@ function AccessGate({ signedIn }: { signedIn: boolean }) {
         <h1 className="mt-6 text-2xl font-extrabold">Administration</h1>
         {configured ? (
           <>
-            <p className="mt-2 text-ink-500">Accès réservé aux comptes disposant d’un rôle (administrateur, éditeur culinaire ou relecteur santé). Les droits sont vérifiés par le serveur.</p>
+            <p className="mt-2 text-ink-500">Accès réservé aux comptes de l’équipe (super-administrateur, administrateur, éditeur culinaire, relecteur santé ou assistance client). Les droits sont vérifiés par le serveur.</p>
             <div className="mt-6 flex gap-2">
               {!signedIn && <Link to="/connexion?retour=/admin" className="inline-flex h-11 items-center rounded-full bg-olive-500 px-5 font-semibold text-white">Se connecter</Link>}
               <Link to="/app" className="inline-flex h-11 items-center rounded-full px-5 font-semibold text-ink-700 ring-1 ring-ink/10">Retour à l’application</Link>
@@ -133,7 +138,7 @@ function AccessGate({ signedIn }: { signedIn: boolean }) {
               Le serveur n’étant pas configuré, l’administration peut être explorée en <strong>démonstration locale</strong> : les modifications restent dans ce navigateur.
               Cette démonstration n’offre <strong>aucune sécurité</strong> ; en production, l’accès est contrôlé par Supabase (rôles et règles RLS).
             </p>
-            <div className="mt-6 grid gap-2 sm:grid-cols-3">
+            <div className="mt-6 grid gap-2 sm:grid-cols-2">
               {DEMO_ROLES.map((d) => <Button key={d.label} variant="secondary" onClick={() => setDemoRoles(d.roles)}>{d.label}</Button>)}
             </div>
           </>
@@ -147,8 +152,12 @@ function AccessGate({ signedIn }: { signedIn: boolean }) {
 const STAT_LABEL: Record<string, string> = {
   users: 'Comptes', onboarded: 'Foyers configurés', recipes_published: 'Recettes publiées', recipes_demo: 'Recettes de démonstration',
   meal_plans: 'Menus enregistrés', favorites: 'Favoris', health_published: 'Contenus santé publiés', health_pending: 'Contenus santé en circuit',
-  orders_paid: 'Commandes payées', active_subscriptions: 'Abonnements actifs',
+  orders_paid: 'Commandes payées', active_subscriptions: 'Abonnements payés en cours', support_open: 'Demandes d’assistance ouvertes',
+  orders_to_review: 'Commandes à traiter', guides_sold: 'Guides vendus', pilot_testers: 'Testeurs version pilote', paying_users: 'Clients payants',
+  conversion_pct: 'Conversion gratuit → payant (%)', not_renewed_30d: 'Abonnements non renouvelés (30 j)', refunds: 'Remboursements',
 };
+const REVENUE: Record<string, 'XOF' | 'XAF' | 'EUR'> = { revenue_xof: 'XOF', revenue_xaf: 'XAF', revenue_eur: 'EUR' };
+const REVENUE_LABEL = { XOF: 'Encaissé net (FCFA Afrique de l’Ouest)', XAF: 'Encaissé net (FCFA Afrique centrale)', EUR: 'Encaissé net (euros)' };
 
 function StatsAdmin() {
   const { repo, recipes, ingredients, guides } = useContent();
@@ -162,8 +171,8 @@ function StatsAdmin() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {stats && Object.entries(stats).map(([k, v]) => (
           <Card key={k} className="p-5">
-            <p className="text-sm text-ink-500">{STAT_LABEL[k] ?? k}</p>
-            <p className="mt-1 text-3xl font-extrabold">{v === null ? <span className="text-ink-300">—</span> : v.toLocaleString('fr-FR')}</p>
+            <p className="text-sm text-ink-500">{REVENUE[k] ? REVENUE_LABEL[REVENUE[k]] : STAT_LABEL[k] ?? k}</p>
+            <p className="tnum mt-1 text-3xl font-extrabold">{v === null ? <span className="text-ink-300">—</span> : REVENUE[k] ? formatMoney(Number(v), REVENUE[k]) : v.toLocaleString('fr-FR')}</p>
           </Card>
         ))}
         <Card className="p-5"><p className="text-sm text-ink-500">Ingrédients référencés</p><p className="mt-1 text-3xl font-extrabold">{ingredients.length}</p></Card>
@@ -222,10 +231,10 @@ function PricingAdmin() {
       {!write && <ReadOnlyNote />}
       <Card className="mb-6 flex flex-wrap items-center justify-between gap-4 p-5">
         <div className="max-w-xl">
-          <p className="font-bold">Aperçu : toutes les fonctionnalités débloquées</p>
-          <p className="text-sm text-ink-500">Utile pendant la phase de test. À désactiver avant l’ouverture commerciale pour appliquer les limites de l’offre gratuite.</p>
+          <p className="font-bold">Version pilote : Premium débloqué pour tous</p>
+          <p className="text-sm text-ink-500">Pendant les tests, chaque compte et chaque visiteur a accès à tout, sans payer. À désactiver à l’ouverture commerciale ; pour quelques testeurs seulement, offrez plutôt un accès testeur ci-dessous.</p>
         </div>
-        <Toggle label="Aperçu toutes fonctionnalités" checked={settings.previewUnlockAll} disabled={!write} onChange={(v) => run(() => repo.setSetting('preview_unlock_all', v))} />
+        <Toggle label="Version pilote" checked={settings.previewUnlockAll} disabled={!write} onChange={(v) => run(() => repo.setSetting('preview_unlock_all', v))} />
       </Card>
       <div className="grid gap-4 md:grid-cols-3">
         {offers.map((o) => (
@@ -257,48 +266,7 @@ function PricingAdmin() {
           </div>
         </Sheet>
       )}
-    </AdminSection>
-  );
-}
-
-// ─────────────────────────────── Paiements ───────────────────────────────
-const ORDER_STATUS: Record<Order['status'], { label: string; tone: 'neutral' | 'olive' | 'terra' | 'warn' }> = {
-  pending: { label: 'En attente', tone: 'warn' }, paid: { label: 'Payée', tone: 'olive' }, failed: { label: 'Échouée', tone: 'terra' },
-  cancelled: { label: 'Annulée', tone: 'neutral' }, refunded: { label: 'Remboursée', tone: 'neutral' },
-};
-
-function OrdersAdmin() {
-  const { repo, guides, offers } = useContent();
-  const [orders, setOrders] = useState<Order[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { repo.listOrders().then(setOrders, (e) => setError(e.message)); }, [repo]);
-  const product = (o: Order) => (o.kind === 'guide' ? guides.find((g) => g.id === o.productId)?.title : `Abonnement ${offers.find((f) => f.id === o.productId)?.name ?? o.productId}`) ?? o.productId;
-  return (
-    <AdminSection title="Commandes et paiements" subtitle="Statuts mis à jour uniquement par le serveur, après vérification auprès du prestataire de paiement. Aucune commande ne peut être marquée payée depuis cet écran.">
-      {!isSupabaseConfigured && <Notice className="mb-4">Aucun paiement en démonstration locale : les commandes apparaîtront ici une fois Supabase et un prestataire de paiement configurés.</Notice>}
-      {error && <Notice tone="warn">{error}</Notice>}
-      {orders && orders.length === 0 && isSupabaseConfigured && <p className="text-ink-500">Aucune commande pour le moment.</p>}
-      {orders && orders.length > 0 && (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-cream-100 text-left text-ink-500">
-              <tr><th className="p-3">Date</th><th className="p-3">Client</th><th className="p-3">Produit</th><th className="p-3">Montant</th><th className="p-3">Prestataire</th><th className="p-3">Statut</th></tr>
-            </thead>
-            <tbody className="divide-y divide-ink/[.06]">
-              {orders.map((o) => (
-                <tr key={o.id}>
-                  <td className="whitespace-nowrap p-3">{new Date(o.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
-                  <td className="p-3">{o.userEmail || <span className="text-ink-300">compte supprimé</span>}</td>
-                  <td className="p-3">{product(o)}</td>
-                  <td className="whitespace-nowrap p-3 font-semibold">{formatMoney(o.amount, o.currency)}</td>
-                  <td className="p-3">{o.provider ?? '—'}{o.providerRef && <span className="block text-xs text-ink-300">{o.providerRef}</span>}</td>
-                  <td className="p-3"><Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+      <SubscriptionsPanel />
     </AdminSection>
   );
 }
@@ -316,7 +284,7 @@ function PromotionsAdmin() {
     <AdminSection
       title="Promotions"
       subtitle="Codes de réduction appliqués par le serveur au moment du paiement (abonnements et guides)."
-      actions={<Button onClick={() => setEdit({ id: uid('new'), code: '', description: '', percentOff: 10, validUntil: null, active: true })}><Plus className="h-4 w-4" /> Nouveau code</Button>}
+      actions={<Button onClick={() => setEdit({ id: uid('new'), code: '', description: '', percentOff: 10, validUntil: null, active: true, maxRedemptions: null })}><Plus className="h-4 w-4" /> Nouveau code</Button>}
     >
       {list.length === 0 ? <p className="text-ink-500">Aucun code de réduction.</p> : (
         <div className="grid gap-3 md:grid-cols-2">
@@ -324,7 +292,7 @@ function PromotionsAdmin() {
             <Card key={p.id} className="flex items-center justify-between gap-3 p-4">
               <div>
                 <p className="font-mono font-bold">{p.code} <Badge tone={p.active ? 'olive' : 'neutral'}>{p.active ? 'Actif' : 'Inactif'}</Badge></p>
-                <p className="text-sm text-ink-500">−{p.percentOff} %, {p.validUntil ? `jusqu’au ${new Date(p.validUntil).toLocaleDateString('fr-FR')}` : 'sans date de fin'}</p>
+                <p className="text-sm text-ink-500">−{p.percentOff} %, {p.validUntil ? `jusqu’au ${new Date(p.validUntil).toLocaleDateString('fr-FR')}` : 'sans date de fin'}{p.maxRedemptions ? `, ${p.maxRedemptions} utilisations au plus` : ''}</p>
                 {p.description && <p className="text-sm">{p.description}</p>}
               </div>
               <div className="flex gap-1">
@@ -344,6 +312,10 @@ function PromotionsAdmin() {
               <Field label="Réduction (%)" htmlFor="pr-pct"><Input id="pr-pct" type="number" min={1} max={100} value={edit.percentOff} onChange={(e) => setEdit({ ...edit, percentOff: Math.round(Number(e.target.value)) })} /></Field>
               <Field label="Valable jusqu’au" htmlFor="pr-date"><Input id="pr-date" type="date" value={edit.validUntil?.slice(0, 10) ?? ''} onChange={(e) => setEdit({ ...edit, validUntil: e.target.value || null })} /></Field>
             </div>
+            <Field label="Nombre d’utilisations au plus" hint="Paiements confirmés avec ce code. Vide = sans limite." htmlFor="pr-max">
+              <Input id="pr-max" type="number" inputMode="numeric" min={1} value={edit.maxRedemptions ?? ''} onChange={(e) => setEdit({ ...edit, maxRedemptions: e.target.value === '' ? null : Math.max(1, Math.round(Number(e.target.value))) })} />
+            </Field>
+            {edit.percentOff === 100 && <Notice tone="warn">Un code à 100 % donne l’accès sans paiement : limitez son nombre d’utilisations.</Notice>}
             <div className="flex items-center justify-between"><span className="font-medium">Actif</span><Toggle label="Actif" checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} /></div>
             <Button className="w-full" disabled={!valid} onClick={async () => { if (await run(() => repo.savePromotion(edit).then(load), 'Code enregistré.', false)) setEdit(null); }}>Enregistrer</Button>
           </div>
@@ -421,11 +393,12 @@ function TemplatesAdmin() {
 }
 
 // ─────────────────────────────── Utilisateurs ───────────────────────────────
-const STAFF_ROLES: Exclude<Role, 'user'>[] = ['admin', 'culinary_editor', 'health_reviewer'];
+const STAFF_ROLES: Exclude<Role, 'user'>[] = ['super_admin', 'admin', 'culinary_editor', 'health_reviewer', 'support'];
 
 function UsersAdmin() {
   const { repo } = useContent();
-  const { session } = useAuth();
+  const { session, roles } = useAuth();
+  const write = can(roles, 'users', 'write');
   const run = useAdminAction();
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [q, setQ] = useState('');
@@ -434,7 +407,8 @@ function UsersAdmin() {
   useEffect(() => { void load(); }, [load]);
   const shown = (users ?? []).filter((u) => !q || u.email.toLowerCase().includes(q.toLowerCase()));
   return (
-    <AdminSection title="Utilisateurs et rôles" subtitle="Attribution des rôles d’administration. Les droits sont appliqués par la base de données (RLS).">
+    <AdminSection title="Utilisateurs et rôles" subtitle="Seul un super-administrateur nomme ou retire les administrateurs ; un administrateur gère les autres rôles. Les droits sont appliqués par la base de données et chaque changement est journalisé.">
+      {!write && <ReadOnlyNote />}
       {!isSupabaseConfigured && <Notice className="mb-4">La liste des comptes et la gestion des rôles nécessitent Supabase. En démonstration, utilisez le sélecteur de rôle en haut de page.</Notice>}
       {error && <Notice tone="warn">{error}</Notice>}
       {users && users.length > 0 && (
@@ -456,7 +430,7 @@ function UsersAdmin() {
                         <Toggle
                           label={`${ROLE_LABEL[r]} pour ${u.email}`}
                           checked={u.roles.includes(r)}
-                          disabled={r === 'admin' && u.id === session?.userId}
+                          disabled={!write || !canGrantRole(roles, r) || ((r === 'admin' || r === 'super_admin') && u.id === session?.userId)}
                           onChange={(v) => run(() => repo.setRole(u.id, r, v).then(load), 'Rôle mis à jour.', false)}
                         />
                       </td>

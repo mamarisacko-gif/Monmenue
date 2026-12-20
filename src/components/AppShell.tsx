@@ -1,6 +1,6 @@
 import { NavLink, Outlet, Link, useLocation } from 'react-router-dom';
 import { Suspense, useEffect, useState } from 'react';
-import { Home, CalendarDays, BookOpen, ShoppingBasket, HeartPulse, Store, Refrigerator, Heart, User, Shield, Bell, BadgePercent, CloudOff, CircleUser, MessageCircle } from 'lucide-react';
+import { Home, CalendarDays, BookOpen, ShoppingBasket, HeartPulse, Store, Refrigerator, Heart, User, Shield, Bell, BadgePercent, CloudOff, CircleUser, MessageCircle, ReceiptText } from 'lucide-react';
 import { Button, Logo, Sheet, btn } from './ui';
 import { useApp, useAuth } from '../state/AppProvider';
 import { isStaff } from '../lib/permissions';
@@ -29,6 +29,7 @@ const MORE = [
 /** Rubriques de l'onglet Profil (téléphone) : compte en premier, puis le reste. */
 const PROFILE_ITEMS = [
   { to: '/app/compte', label: 'Mon compte et mon foyer', icon: User },
+  { to: '/app/achats', label: 'Abonnement et achats', icon: ReceiptText },
   { to: '/app/sante', label: 'Santé et alimentation', icon: HeartPulse },
   ...MORE.filter((m) => m.to !== '/app/compte'),
   { to: '/app/notifications', label: 'Notifications', icon: Bell },

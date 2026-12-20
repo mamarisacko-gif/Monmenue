@@ -1,7 +1,7 @@
 const { chromium, devices } = require('playwright');
 const BASE = process.env.E2E_BASE ?? 'http://localhost:4173/Monmenue/';
 const SHOTS = require('path').join(__dirname, 'screenshots'); require('fs').mkdirSync(SHOTS, { recursive: true });
-const routes = ['', 'demarrer', 'app', 'app/menus', 'app/recettes', 'app/recettes/thieboudienne', 'app/favoris', 'app/frigo', 'app/courses', 'app/sante', 'app/boutique', 'app/boutique/' , 'app/offres', 'app/compte', 'app/notifications', 'app/plus', 'connexion', 'inscription', 'mot-de-passe', 'legal/conditions', 'legal/confidentialite', 'legal/sante', 'imprimer/menu', 'admin', 'nimporte', 'contact'];
+const routes = ['', 'demarrer', 'app', 'app/menus', 'app/recettes', 'app/recettes/thieboudienne', 'app/favoris', 'app/frigo', 'app/courses', 'app/sante', 'app/boutique', 'app/boutique/' , 'app/offres', 'app/achats', 'app/boutique/menus-africains-30j', 'app/compte', 'app/notifications', 'app/plus', 'connexion', 'inscription', 'mot-de-passe', 'legal/conditions', 'legal/confidentialite', 'legal/sante', 'imprimer/menu', 'admin', 'nimporte', 'contact'];
 (async () => {
   const b = await chromium.launch();
   for (const [name, opts] of [['mobile', devices['Pixel 7']], ['desktop', { viewport: { width: 1366, height: 860 } }]]) {

@@ -74,7 +74,7 @@ function Section({ id, icon: Icon, title, subtitle, children }: { id: string; ic
 
 function AccountSection() {
   const { session, configured, signOut } = useAuth();
-  const { tier, previewUnlock } = useApp();
+  const { tier, previewUnlock, subscription } = useApp();
   const tierName = { free: 'Gratuit', premium: 'Premium', family: 'Famille' }[tier];
   return (
     <Card tone="sand" className="flex flex-wrap items-center gap-4 p-5 sm:p-6">
@@ -85,7 +85,8 @@ function AccountSection() {
         <p className="truncate font-bold">{session?.email ?? 'Sans compte, sur cet appareil'}</p>
         <p className="text-sm text-ink-500">
           Offre : <strong>{tierName}</strong>
-          {previewUnlock && ', toutes les fonctions ouvertes pour l’aperçu'}
+          {subscription && `, jusqu’au ${new Date(subscription.until).toLocaleDateString('fr-FR', { dateStyle: 'long' })}`}
+          {previewUnlock && !subscription && ', toutes les fonctions ouvertes (version pilote)'}
         </p>
       </div>
       {session ? (
@@ -98,7 +99,7 @@ function AccountSection() {
       ) : (
         <p className="w-full text-sm text-ink-500">Les comptes ouvriront dès que le serveur sera connecté. En attendant, tout est enregistré sur cet appareil.</p>
       )}
-      <ButtonLink to="/app/offres" variant="ghost" size="sm">Voir les offres</ButtonLink>
+      {session ? <ButtonLink to="/app/achats" variant="ghost" size="sm">Abonnement et achats</ButtonLink> : <ButtonLink to="/app/offres" variant="ghost" size="sm">Voir les offres</ButtonLink>}
     </Card>
   );
 }

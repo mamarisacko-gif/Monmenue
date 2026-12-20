@@ -20,5 +20,7 @@ PSQL=(psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -q)
 "${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/migrations/20261219000003_grants.sql"
 "${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/migrations/20261220000001_contact.sql"
 "${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/migrations/20261220000002_phase2.sql"
+"${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/migrations/20261221000001_phase3_roles.sql"
+"${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/migrations/20261221000002_phase3.sql"
 "${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/seed.sql"
 "${PSQL[@]}" -d monmenu_test -f "$ROOT/supabase/tests/rls_test.sql"
