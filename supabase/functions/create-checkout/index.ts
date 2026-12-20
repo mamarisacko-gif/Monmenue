@@ -2,7 +2,7 @@
 // Crée une commande « pending » au prix lu en base, puis renvoie l'URL de paiement du prestataire
 // ou, pour le paiement manuel, la référence à indiquer lors du transfert.
 import { adminClient, cors, DEFAULT_SITE_URL, json, requireUser } from '../_shared/http.ts';
-import { applyPercentOff, providersFor } from '../_shared/payments.ts';
+import { applyPercentOff, manualPaymentAvailable, providersFor } from '../_shared/payments.ts';
 
 const MAX_ORDERS_PER_HOUR = 10;
 
@@ -87,7 +87,7 @@ Deno.serve(async (req) => {
   if (method === 'manual') {
     const { data: setting } = await db.from('app_settings').select('value').eq('key', 'manual_payment').maybeSingle();
     const manual = setting?.value as { enabled?: boolean; instructions?: string } | undefined;
-    if (!manual?.enabled || !manual.instructions?.trim()) return json(req, 422, { error: 'Le paiement manuel n’est pas proposé pour le moment.' });
+    if (!manualPaymentAvailable(manual, currency)) return json(req, 422, { error: 'Le paiement manuel n’est pas proposé pour votre pays.' });
     // Une seule commande manuelle en attente par produit : on la réutilise.
     const { data: existing } = await db.from('orders').select('id, amount, currency').eq('user_id', user.id).eq('kind', kind)
       .eq('product_id', productId).eq('provider', 'manual').eq('status', 'pending').order('created_at', { ascending: false }).limit(1).maybeSingle();

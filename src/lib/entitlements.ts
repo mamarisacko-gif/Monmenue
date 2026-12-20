@@ -43,11 +43,11 @@ export const DEFAULT_OFFERS: PlanOffer[] = [
   {
     id: 'premium', name: 'Premium', tagline: 'Pour planifier toute la semaine sans y penser.',
     features: ['Catalogue complet', 'Génération de menus 7 et 30 jours', 'Liste de courses intelligente', 'Export PDF'],
-    priceFcfa: 1500, priceEur: null,
+    priceFcfa: 2000, priceEur: 3.99,
   },
   {
     id: 'family', name: 'Famille', tagline: 'Pour organiser les repas de toute la maison.',
     features: ['Toutes les fonctionnalités Premium', 'Planning familial partagé', 'Budget alimentaire', 'Guides exclusifs'],
-    priceFcfa: 3000, priceEur: null,
+    priceFcfa: 3500, priceEur: 6.99,
   },
 ];
