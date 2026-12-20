@@ -6,7 +6,14 @@ export type Difficulty = 'facile' | 'moyen' | 'avance';
 export type RecipeCategory = 'plat' | 'petit_dejeuner' | 'soupe' | 'salade' | 'snack' | 'boisson' | 'dessert';
 
 /** Catégories de rayon utilisées par la liste de courses. */
-export type ShelfCategory = 'legumes' | 'fruits' | 'viandes_poissons' | 'cereales' | 'produits_laitiers' | 'condiments';
+export type ShelfCategory =
+  | 'legumes' | 'fruits' | 'cereales' | 'legumineuses' | 'viandes' | 'poissons'
+  | 'produits_laitiers' | 'condiments' | 'boissons' | 'autres';
+
+/** Matériel qui conditionne certaines recettes. Les ustensiles courants (marmite, poêle, couteau) sont supposés disponibles. */
+export type EquipmentId = 'four' | 'mixeur' | 'gril';
+
+export type SkillLevel = 'debutant' | 'intermediaire' | 'confirme';
 
 /** Nature de l'ingrédient : sert au calcul des régimes alimentaires. */
 export type IngredientKind = 'vegetal' | 'boeuf' | 'agneau' | 'volaille' | 'porc' | 'poisson' | 'fruits_de_mer' | 'oeuf' | 'lait' | 'miel';
@@ -64,6 +71,18 @@ export interface Recipe {
   photoUrl?: string;
   editorialStatus: EditorialStatus;
   published: boolean;
+  /** Histoire courte du plat, rédigée et validée par l'équipe éditoriale (vide tant qu'elle n'est pas écrite). */
+  history?: string;
+  /**
+   * Matériel particulier nécessaire. Chaque entrée est une exigence ; « gril|four » signifie l'un ou l'autre.
+   * Vide : ustensiles courants seulement.
+   */
+  equipment?: string[];
+  /** Conseil de conservation propre à la recette (sinon conseil général selon la catégorie). */
+  storage?: string;
+  authorName?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type CurrencyCode = 'XOF' | 'XAF' | 'EUR';
@@ -80,6 +99,24 @@ export interface HouseholdPreferences {
   avoidIngredients: string[];
   diets: Diet[];
   onboarded: boolean;
+  /** Détail facultatif du foyer (null : non précisé). */
+  adults: number | null;
+  children: number | null;
+  /** Repas planifiés par défaut. */
+  mealSlots: MealSlot[];
+  /** Durée de menu proposée par défaut. */
+  planDays: 1 | 7 | 30;
+  /** Niveau en cuisine (null : non précisé, aucun filtre). */
+  skill: SkillLevel | null;
+  /** Matériel disponible (null : non précisé, aucun filtre). */
+  equipment: EquipmentId[] | null;
+  /**
+   * Allergies déclarées : exclusions déclaratives. MonMenu écarte les recettes dont un ingrédient
+   * contient l'allergène, sans jamais garantir l'absence de trace.
+   */
+  allergies: Allergen[];
+  /** Devise choisie (null : celle du pays). */
+  currency: CurrencyCode | null;
 }
 
 export interface PlanItem {
@@ -87,7 +124,14 @@ export interface PlanItem {
   locked: boolean;
   /** Explication lorsqu'aucune recette ne respecte les contraintes. */
   unmetReason?: string;
+  /** Contrainte à assouplir pour obtenir une proposition. */
+  relax?: RelaxKey;
+  /** Repas retiré volontairement par l'utilisateur. */
+  removed?: boolean;
 }
+
+/** Contraintes du générateur que l'utilisateur peut assouplir. */
+export type RelaxKey = 'cuisines' | 'diets' | 'avoid' | 'allergies' | 'time' | 'skill' | 'equipment' | 'offer' | 'slot';
 
 export interface PlanDay {
   date: string; // AAAA-MM-JJ
@@ -118,6 +162,26 @@ export interface ShoppingItem {
   manual: boolean;
   /** Quantité saisie à la main : ne sera pas écrasée par une régénération. */
   edited?: boolean;
+  /** Prix réellement payé, saisi par l'utilisateur. */
+  paidAmount?: number | null;
+}
+
+/** Ingrédient disponible à la maison (« Avec ce que j'ai »). */
+export interface PantryItem {
+  ingredientId: string;
+  quantity?: number | null;
+  unit?: Unit | null;
+  /** Date limite (AAAA-MM-JJ). */
+  expiresOn?: string | null;
+  /** Toujours disponible : reste coché quand on vide le frigo. */
+  always?: boolean;
+}
+
+/** Note personnelle sur une recette (jamais publiée). */
+export interface RecipeNote {
+  rating: number | null;
+  note: string;
+  updatedAt: string;
 }
 
 export interface ShoppingList {

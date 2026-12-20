@@ -29,7 +29,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (!ready || currentIdx >= 0) return;
     if (app.dailyPlan?.days[0]?.date === today && app.dailyPlan.householdSize === app.prefs.householdSize) return;
-    const res = generatePlan({ ...base, days: 1, startDate: today, seed: newSeed() });
+    const res = generatePlan({ ...base, days: 1, startDate: today, seed: newSeed(), slots: app.prefs.mealSlots.length ? app.prefs.mealSlots : undefined });
     app.update({ dailyPlan: res.plan });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, currentIdx, today, app.prefs.householdSize]);

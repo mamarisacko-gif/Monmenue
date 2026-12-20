@@ -1,6 +1,6 @@
-import type { CurrencyCode, MealPlan, Recipe, ShelfCategory, ShoppingItem, ShoppingList, Unit } from './types';
+import type { CurrencyCode, MealPlan, PantryItem, Recipe, ShelfCategory, ShoppingItem, ShoppingList, Unit } from './types';
 import { INGREDIENT_MAP } from '../data/ingredients';
-import { SHELF_ORDER } from '../data/reference';
+import { SHELF_LABEL, SHELF_ORDER } from '../data/reference';
 import { toBase, toShoppingQuantity, UNIT_INFO, type Dimension } from './units';
 import { ingredientCost, type PriceBook } from './prices';
 import type { IngredientMap } from './recipeUtils';
@@ -67,7 +67,7 @@ export function aggregateIngredients(plan: MealPlan, recipesById: Map<string, Re
       key,
       ingredientId: a.ingredientId,
       label: ing?.name ?? a.ingredientId,
-      category: ing?.category ?? 'condiments',
+      category: ing?.category ?? 'autres',
       quantity,
       unit,
       checked: false,
@@ -99,6 +99,7 @@ export function mergeRegenerated(previous: ShoppingList | null, generated: Shopp
         ...g,
         id: prev.id,
         checked: prev.checked,
+        ...(prev.paidAmount != null ? { paidAmount: prev.paidAmount } : {}),
         ...(prev.edited ? { quantity: prev.quantity, unit: prev.unit, edited: true } : {}),
       };
     });
@@ -167,8 +168,31 @@ function formatQty(q: number, u: Unit): string {
 }
 
 function shelfName(c: ShelfCategory): string {
-  return {
-    legumes: 'Légumes', fruits: 'Fruits', viandes_poissons: 'Viandes et poissons', cereales: 'Céréales et légumineuses',
-    produits_laitiers: 'Produits laitiers et œufs', condiments: 'Condiments et autres',
-  }[c];
+  return SHELF_LABEL[c] ?? SHELF_LABEL.autres;
+}
+
+/** Rayon valide pour un article (les anciennes listes utilisaient d'autres catégories). */
+export function normalizeCategory(item: Pick<ShoppingItem, 'category' | 'ingredientId'>, map: IngredientMap = INGREDIENT_MAP): ShelfCategory {
+  if (SHELF_ORDER.includes(item.category)) return item.category;
+  const fromIngredient = item.ingredientId ? map[item.ingredientId]?.category : undefined;
+  return fromIngredient && SHELF_ORDER.includes(fromIngredient) ? fromIngredient : 'autres';
+}
+
+/** Articles de la liste (non cochés) dont l'ingrédient est déjà à la maison. */
+export function itemsAlreadyAtHome(items: ShoppingItem[], pantry: PantryItem[]): ShoppingItem[] {
+  const home = new Set(pantry.map((p) => p.ingredientId));
+  return items.filter((i) => !i.checked && i.ingredientId && home.has(i.ingredientId));
+}
+
+/** Total des prix réellement payés, saisis article par article. */
+export function paidTotal(items: ShoppingItem[]): { total: number; count: number } {
+  let total = 0;
+  let count = 0;
+  for (const i of items) {
+    if (typeof i.paidAmount === 'number' && Number.isFinite(i.paidAmount) && i.paidAmount >= 0) {
+      total += i.paidAmount;
+      count++;
+    }
+  }
+  return { total, count };
 }

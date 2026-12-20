@@ -1,4 +1,4 @@
-import type { HouseholdPreferences, MealPlan, MealSlot, NotificationPreferences, ShoppingList, Unit } from '../lib/types';
+import type { Allergen, CurrencyCode, EquipmentId, HouseholdPreferences, MealPlan, MealSlot, NotificationPreferences, PantryItem, RecipeNote, ShoppingList, SkillLevel, Unit } from '../lib/types';
 import type { PriceBook } from '../lib/prices';
 import { supabase } from '../lib/supabase';
 import { uid } from '../lib/util';
@@ -20,6 +20,8 @@ export interface RemoteSnapshot {
   shoppingList: ShoppingList | null;
   notifications: NotificationPreferences | null;
   prices: PriceBook;
+  pantry: PantryItem[];
+  notes: Record<string, RecipeNote>;
 }
 
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -34,7 +36,7 @@ function rowsToPlan(p: Row, items: Row[]): MealPlan {
   }
   for (const it of items.filter((x) => x.plan_id === p.id)) {
     const day = byDate.get(it.date);
-    if (day) day[it.slot as MealSlot] = { recipeId: it.recipe_id, locked: it.locked, ...(it.unmet_reason ? { unmetReason: it.unmet_reason } : {}) };
+    if (day) day[it.slot as MealSlot] = { recipeId: it.recipe_id, locked: it.locked, ...(it.unmet_reason ? { unmetReason: it.unmet_reason } : {}), ...(it.removed ? { removed: true } : {}) };
   }
   return {
     id: p.id, name: p.name, createdAt: p.created_at, updatedAt: p.updated_at, householdSize: p.household_size, seed: Number(p.seed),
@@ -44,7 +46,7 @@ function rowsToPlan(p: Row, items: Row[]): MealPlan {
 
 export async function pullRemote(userId: string): Promise<RemoteSnapshot> {
   const db = supabase!;
-  const [prof, hp, fav, plans, lists, np, prices] = await Promise.all([
+  const [prof, hp, fav, plans, lists, np, prices, pantry, notes] = await Promise.all([
     db.from('profiles').select('country, language').eq('id', userId).single(),
     db.from('household_preferences').select('*').eq('user_id', userId).maybeSingle(),
     db.from('favorites').select('recipe_id').eq('user_id', userId),
@@ -52,6 +54,8 @@ export async function pullRemote(userId: string): Promise<RemoteSnapshot> {
     db.from('shopping_lists').select('*').eq('user_id', userId).order('updated_at', { ascending: false }).limit(1),
     db.from('notification_preferences').select('*').eq('user_id', userId).maybeSingle(),
     db.from('user_prices').select('*').eq('user_id', userId),
+    db.from('pantry_items').select('*').eq('user_id', userId),
+    db.from('recipe_notes').select('*').eq('user_id', userId),
   ]);
   const planRows: Row[] = plans.data ?? [];
   const items: Row[] = planRows.length
@@ -66,6 +70,13 @@ export async function pullRemote(userId: string): Promise<RemoteSnapshot> {
         country: prof.data?.country ?? 'ML', language: prof.data?.language ?? 'fr', householdSize: h.household_size, cuisines: h.cuisines,
         weeklyBudget: h.weekly_budget === null ? null : Number(h.weekly_budget), maxMinutes: h.max_minutes, avoidIngredients: h.avoid_ingredients,
         diets: h.diets, onboarded: h.onboarded,
+        adults: h.adults ?? null, children: h.children ?? null,
+        mealSlots: (h.meal_slots?.length ? h.meal_slots : ['breakfast', 'lunch', 'dinner']) as MealSlot[],
+        planDays: ([1, 7, 30].includes(h.plan_days) ? h.plan_days : 7) as 1 | 7 | 30,
+        skill: (h.skill_level ?? null) as SkillLevel | null,
+        equipment: (h.equipment ?? null) as EquipmentId[] | null,
+        allergies: (h.allergies ?? []) as Allergen[],
+        currency: (h.currency ?? null) as CurrencyCode | null,
       }
     : null;
   const current = planRows.find((p) => p.is_current);
@@ -80,6 +91,7 @@ export async function pullRemote(userId: string): Promise<RemoteSnapshot> {
           items: listItems.map((i) => ({
             id: i.id, key: i.merge_key ?? undefined, ingredientId: i.ingredient_id ?? undefined, label: i.label, category: i.category,
             quantity: i.quantity === null ? null : Number(i.quantity), unit: i.unit as Unit | null, checked: i.checked, manual: i.manual, edited: i.edited,
+            ...(i.paid_amount !== null && i.paid_amount !== undefined ? { paidAmount: Number(i.paid_amount) } : {}),
           })),
         }
       : null,
@@ -87,6 +99,14 @@ export async function pullRemote(userId: string): Promise<RemoteSnapshot> {
       ? { consentGivenAt: np.data.consent_given_at, channels: np.data.channels, topics: np.data.topics }
       : null,
     prices: Object.fromEntries((prices.data ?? []).map((p: Row) => [p.ingredient_id, { per: p.per, amount: Number(p.amount), currency: p.currency, updatedAt: p.updated_at }])),
+    pantry: (pantry.data ?? []).map((p: Row) => ({
+      ingredientId: p.ingredient_id,
+      ...(p.quantity !== null ? { quantity: Number(p.quantity) } : {}),
+      ...(p.unit ? { unit: p.unit as Unit } : {}),
+      ...(p.expires_on ? { expiresOn: p.expires_on } : {}),
+      ...(p.always ? { always: true } : {}),
+    })),
+    notes: Object.fromEntries((notes.data ?? []).map((n: Row) => [n.recipe_id, { rating: n.rating ?? null, note: n.note ?? '', updatedAt: n.updated_at }])),
   };
 }
 
@@ -99,7 +119,9 @@ export async function pushPrefs(userId: string, p: HouseholdPreferences) {
   check(await db.from('profiles').update({ country: p.country, language: p.language, updated_at: new Date().toISOString() }).eq('id', userId));
   check(await db.from('household_preferences').upsert({
     user_id: userId, household_size: p.householdSize, cuisines: p.cuisines, weekly_budget: p.weeklyBudget, max_minutes: p.maxMinutes,
-    avoid_ingredients: p.avoidIngredients, diets: p.diets, onboarded: p.onboarded, updated_at: new Date().toISOString(),
+    avoid_ingredients: p.avoidIngredients, diets: p.diets, onboarded: p.onboarded,
+    adults: p.adults, children: p.children, meal_slots: p.mealSlots, plan_days: p.planDays, skill_level: p.skill,
+    equipment: p.equipment, allergies: p.allergies, currency: p.currency, updated_at: new Date().toISOString(),
   }));
 }
 
@@ -126,6 +148,7 @@ export async function pushPlan(userId: string, plan: MealPlan, isCurrent: boolea
   const rows = p.days.flatMap((d) =>
     (Object.entries(d.meals) as [MealSlot, MealPlan['days'][number]['meals'][MealSlot]][]).map(([slot, m]) => ({
       plan_id: p.id, date: d.date, slot, recipe_id: m.recipeId, locked: m.locked, unmet_reason: m.unmetReason?.slice(0, 500) ?? null,
+      removed: Boolean(m.removed),
     })),
   );
   if (rows.length) check(await db.from('meal_plan_items').insert(rows));
@@ -148,6 +171,7 @@ export async function pushShoppingList(userId: string, list: ShoppingList): Prom
     check(await db.from('shopping_list_items').insert(l.items.map((i, position) => ({
       list_id: l.id, position, merge_key: i.key ?? null, ingredient_id: i.ingredientId ?? null, label: i.label.slice(0, 120), category: i.category,
       quantity: i.quantity, unit: i.unit, checked: i.checked, manual: i.manual, edited: Boolean(i.edited),
+      paid_amount: typeof i.paidAmount === 'number' ? i.paidAmount : null,
     }))));
   }
   return l;
@@ -170,6 +194,28 @@ export async function pushPrices(userId: string, prices: PriceBook) {
   if (entries.length) {
     check(await db.from('user_prices').insert(entries.map(([ingredient_id, p]) => ({
       user_id: userId, ingredient_id, currency: p.currency, per: p.per, amount: p.amount, updated_at: p.updatedAt || new Date().toISOString(),
+    }))));
+  }
+}
+
+export async function pushPantry(userId: string, pantry: PantryItem[]) {
+  const db = supabase!;
+  check(await db.from('pantry_items').delete().eq('user_id', userId));
+  if (pantry.length) {
+    check(await db.from('pantry_items').insert(pantry.map((p) => ({
+      user_id: userId, ingredient_id: p.ingredientId, quantity: p.quantity ?? null, unit: p.unit ?? null,
+      expires_on: p.expiresOn ?? null, always: Boolean(p.always), updated_at: new Date().toISOString(),
+    }))));
+  }
+}
+
+export async function pushNotes(userId: string, notes: Record<string, RecipeNote>) {
+  const db = supabase!;
+  const entries = Object.entries(notes);
+  check(await db.from('recipe_notes').delete().eq('user_id', userId));
+  if (entries.length) {
+    check(await db.from('recipe_notes').insert(entries.map(([recipe_id, n]) => ({
+      user_id: userId, recipe_id, rating: n.rating, note: n.note.slice(0, 1000), updated_at: n.updatedAt || new Date().toISOString(),
     }))));
   }
 }

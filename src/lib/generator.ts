@@ -1,8 +1,8 @@
-import type { CurrencyCode, HouseholdPreferences, MealPlan, MealSlot, PlanDay, PlanItem, Recipe } from './types';
-import { avoidCheck, dietCheck, totalMinutes } from './recipeUtils';
+import type { CurrencyCode, HouseholdPreferences, MealPlan, MealSlot, PantryItem, PlanDay, PlanItem, Recipe, RelaxKey } from './types';
+import { allergyCheck, avoidCheck, dietCheck, equipmentCheck, skillCheck, totalMinutes } from './recipeUtils';
 import { recipeCost, type PriceBook } from './prices';
 import { addDays, rng, uid } from './util';
-import { CUISINE_LABEL, DIET_LABEL, SLOT_LABEL } from '../data/reference';
+import { ALLERGEN_LABEL, CUISINE_LABEL, DIET_LABEL, EQUIPMENT_LABEL, SLOT_LABEL } from '../data/reference';
 import { INGREDIENT_MAP } from '../data/ingredients';
 
 /**
@@ -26,11 +26,19 @@ export interface GenerateInput {
   prices?: PriceBook;
   currency?: CurrencyCode | null;
   name?: string;
+  /** Recettes servies récemment (menus des jours précédents) : proposées moins souvent. */
+  recentRecipeIds?: string[];
+  /** Ingrédients disponibles à la maison : les recettes qui les utilisent sont favorisées. */
+  pantry?: PantryItem[];
+  /** Date de référence pour « à consommer en priorité » (AAAA-MM-JJ). */
+  today?: string;
 }
 
 export interface GenerateResult {
   plan: MealPlan;
   issues: string[];
+  /** Contraintes qui ont empêché de remplir au moins un repas. */
+  relax: RelaxKey[];
   budget: BudgetReport | null;
 }
 
@@ -55,41 +63,88 @@ interface Pool {
   slot: MealSlot;
   recipes: Recipe[];
   reason?: string;
+  relax?: RelaxKey;
 }
 
-/** Filtre le catalogue pour un créneau et explique, si besoin, quelle contrainte vide la liste. */
-export function eligibleRecipes(recipes: Recipe[], slot: MealSlot, prefs: HouseholdPreferences, allowed?: Set<string> | null): Pool {
-  const steps: { label: string; test: (r: Recipe) => boolean }[] = [
-    { label: `aucune recette n’est prévue pour le ${SLOT_LABEL[slot].toLowerCase()}`, test: (r) => r.published && r.slots.includes(slot) },
-    { label: 'aucune recette accessible avec votre offre', test: (r) => !allowed || allowed.has(r.id) },
+type PrefsLike = Pick<HouseholdPreferences, 'cuisines' | 'diets' | 'avoidIngredients' | 'maxMinutes'> &
+  Partial<Pick<HouseholdPreferences, 'allergies' | 'skill' | 'equipment'>>;
+
+/**
+ * Filtre le catalogue pour un créneau et explique, si besoin, quelle contrainte vide la liste.
+ * Les contraintes fermes (allergies, régimes, exclusions) passent en premier : la contrainte signalée
+ * comme bloquante est donc, autant que possible, une contrainte que l'on peut assouplir.
+ */
+export function eligibleRecipes(recipes: Recipe[], slot: MealSlot, prefs: PrefsLike, allowed?: Set<string> | null): Pool {
+  const allergies = prefs.allergies ?? [];
+  const equipment = prefs.equipment ?? null;
+  const steps: { key: RelaxKey; label: string; skip?: boolean; test: (r: Recipe) => boolean }[] = [
+    { key: 'slot', label: `aucune recette n’est prévue pour le ${SLOT_LABEL[slot].toLowerCase()}`, test: (r) => r.published && r.slots.includes(slot) },
+    { key: 'offer', label: 'aucune recette accessible avec votre offre', test: (r) => !allowed || allowed.has(r.id) },
     {
-      label: `cuisines choisies : ${prefs.cuisines.map((c) => CUISINE_LABEL[c]).join(', ')}`,
-      test: (r) => prefs.cuisines.length === 0 || prefs.cuisines.includes(r.cuisine),
+      key: 'allergies', skip: !allergies.length,
+      label: `allergies déclarées : ${allergies.map((a) => ALLERGEN_LABEL[a]).join(', ')}`,
+      test: (r) => allergyCheck(r, allergies).ok,
     },
     {
+      key: 'diets', skip: !prefs.diets.length,
       label: `préférences alimentaires : ${prefs.diets.map((d) => DIET_LABEL[d]).join(', ')}`,
       test: (r) => dietCheck(r, prefs.diets).ok,
     },
     {
+      key: 'avoid', skip: !prefs.avoidIngredients.length,
       label: `ingrédients à éviter : ${prefs.avoidIngredients.map((i) => INGREDIENT_MAP[i]?.name ?? i).join(', ')}`,
       test: (r) => avoidCheck(r, prefs.avoidIngredients).ok,
     },
-    { label: `temps de cuisine limité à ${prefs.maxMinutes} min`, test: (r) => totalMinutes(r) <= prefs.maxMinutes },
+    {
+      key: 'cuisines', skip: !prefs.cuisines.length,
+      label: `cuisines choisies : ${prefs.cuisines.map((c) => CUISINE_LABEL[c]).join(', ')}`,
+      test: (r) => prefs.cuisines.includes(r.cuisine),
+    },
+    {
+      key: 'equipment', skip: !equipment,
+      label: `matériel disponible : ${equipment?.length ? equipment.map((e) => EQUIPMENT_LABEL[e].toLowerCase()).join(', ') : 'aucun matériel particulier'}`,
+      test: (r) => equipmentCheck(r, equipment).ok,
+    },
+    { key: 'skill', skip: prefs.skill !== 'debutant', label: 'recettes élaborées écartées pour les débutants', test: (r) => skillCheck(r, prefs.skill ?? null) },
+    { key: 'time', label: `temps de cuisine limité à ${prefs.maxMinutes} min`, test: (r) => totalMinutes(r) <= prefs.maxMinutes },
   ];
   let pool = recipes;
   for (const step of steps) {
+    if (step.skip) continue;
     const next = pool.filter(step.test);
     if (next.length === 0) {
+      const hint = step.key === 'allergies'
+        ? 'Vos allergies ne sont jamais assouplies automatiquement : choisissez une recette vous-même ou modifiez vos autres critères.'
+        : 'Assouplissez cette contrainte pour obtenir une proposition.';
       return {
         slot,
         recipes: [],
-        reason: `Aucune recette du catalogue ne correspond pour le ${SLOT_LABEL[slot].toLowerCase()} (${step.label}). Assouplissez cette contrainte pour obtenir une proposition.`,
+        relax: step.key,
+        reason: `Aucune recette du catalogue ne correspond pour le ${SLOT_LABEL[slot].toLowerCase()} (${step.label}). ${hint}`,
       };
     }
     pool = next;
   }
   return { slot, recipes: pool };
 }
+
+/** Modification des préférences qui assouplit une contrainte (null : pas d'assouplissement automatique). */
+export function relaxPatch(key: RelaxKey, prefs: HouseholdPreferences): Partial<HouseholdPreferences> | null {
+  switch (key) {
+    case 'cuisines': return { cuisines: [] };
+    case 'time': return { maxMinutes: prefs.maxMinutes < 90 ? 90 : 180 };
+    case 'skill': return { skill: null };
+    case 'equipment': return { equipment: null };
+    default: return null;
+  }
+}
+
+export const RELAX_LABEL: Partial<Record<RelaxKey, string>> = {
+  cuisines: 'Ouvrir à toutes les cuisines',
+  time: 'Accepter des recettes plus longues',
+  skill: 'Inclure les recettes élaborées',
+  equipment: 'Ignorer le matériel',
+};
 
 interface Ctx {
   usage: Map<string, number[]>; // recipeId -> indices de jours
@@ -100,6 +155,9 @@ interface Ctx {
   costOf: (r: Recipe) => number | null;
   multiCuisine: boolean;
   budgetSet: boolean;
+  recent: Set<string>;
+  pantryHave: Set<string>;
+  pantrySoon: Set<string>;
 }
 
 function register(ctx: Ctx, r: Recipe, day: number) {
@@ -127,6 +185,18 @@ function weightOf(r: Recipe, slot: MealSlot, day: number, ctx: Ctx): number {
     const counts = [...ctx.cuisineCount.values()];
     const min = counts.length ? Math.min(...counts) : 0;
     w /= 1 + Math.max(0, (ctx.cuisineCount.get(r.cuisine) ?? 0) - min) * 0.6;
+  }
+  if (ctx.recent.has(r.id)) w *= 0.35;
+  if (ctx.pantryHave.size) {
+    let have = 0;
+    let soon = false;
+    for (const i of r.ingredients) {
+      if (i.optional) continue;
+      if (ctx.pantryHave.has(i.ingredientId)) have++;
+      if (ctx.pantrySoon.has(i.ingredientId)) soon = true;
+    }
+    w *= 1 + 0.35 * have;
+    if (soon) w *= 2.5;
   }
   if (ctx.budgetSet) {
     const cost = ctx.costOf(r);
@@ -180,7 +250,12 @@ function makeCtx(input: GenerateInput, mealsToFill: number): Ctx {
     return costCache.get(r.id)!;
   };
   const periodBudget = prefs.weeklyBudget ? (prefs.weeklyBudget * input.days) / 7 : null;
+  const today = input.today ?? input.startDate;
+  const soonLimit = addDays(today, 3);
   return {
+    recent: new Set(input.recentRecipeIds ?? []),
+    pantryHave: new Set((input.pantry ?? []).map((p) => p.ingredientId)),
+    pantrySoon: new Set((input.pantry ?? []).filter((p) => p.expiresOn && p.expiresOn <= soonLimit).map((p) => p.ingredientId)),
     usage: new Map(),
     cuisineCount: new Map(),
     dayRecipes: new Map(),
@@ -212,6 +287,9 @@ export function generatePlan(input: GenerateInput): GenerateResult {
       if (item.locked && item.recipeId && byId.has(item.recipeId)) {
         d.meals[s] = { recipeId: item.recipeId, locked: true };
         lockedCount++;
+      } else if (item.removed) {
+        d.meals[s] = { recipeId: null, locked: false, removed: true };
+        lockedCount++;
       }
     }
   });
@@ -225,13 +303,20 @@ export function generatePlan(input: GenerateInput): GenerateResult {
     }
   });
 
-  // 2. Remplir les autres créneaux.
+  // 2. Les repas non demandés sont marqués « pas de repas prévu » (le cuisinier peut en ajouter un).
+  planDays.forEach((d) => {
+    for (const s of ALL_SLOTS) {
+      if (!slots.includes(s) && !d.meals[s].locked) d.meals[s] = { recipeId: null, locked: false, removed: true };
+    }
+  });
+
+  // 3. Remplir les autres créneaux.
   planDays.forEach((d, i) => {
     for (const s of slots) {
-      if (d.meals[s].locked) continue;
+      if (d.meals[s].locked || d.meals[s].removed) continue;
       const pool = pools[s];
       if (!pool.recipes.length) {
-        d.meals[s] = { recipeId: null, locked: false, unmetReason: pool.reason };
+        d.meals[s] = { recipeId: null, locked: false, unmetReason: pool.reason, relax: pool.relax };
         continue;
       }
       const r = pick(pool.recipes, s, i, ctx, random);
@@ -266,7 +351,8 @@ export function generatePlan(input: GenerateInput): GenerateResult {
     saved: previous?.saved ?? false,
   };
 
-  return { plan, issues, budget: budgetReport(plan, input, byId) };
+  const relax = [...new Set(slots.map((sl) => pools[sl].relax).filter((k): k is RelaxKey => Boolean(k)))];
+  return { plan, issues, relax, budget: budgetReport(plan, input, byId) };
 }
 
 export function defaultPlanName(days: number, startDate: string): string {
@@ -304,11 +390,11 @@ export function replaceMeal(
   dayIndex: number,
   slot: MealSlot,
   input: Omit<GenerateInput, 'days' | 'startDate' | 'previous'>,
-): { plan: MealPlan; replaced: boolean; reason?: string } {
+): { plan: MealPlan; replaced: boolean; reason?: string; relax?: RelaxKey } {
   const byId = new Map(input.recipes.map((r) => [r.id, r]));
   const pool = eligibleRecipes(input.recipes, slot, input.prefs, input.allowedRecipeIds);
   const current = plan.days[dayIndex].meals[slot].recipeId ?? undefined;
-  if (!pool.recipes.length) return { plan, replaced: false, reason: pool.reason };
+  if (!pool.recipes.length) return { plan, replaced: false, reason: pool.reason, relax: pool.relax };
   if (pool.recipes.length === 1 && pool.recipes[0].id === current) {
     return { plan, replaced: false, reason: 'C’est la seule recette du catalogue qui respecte vos critères pour ce repas.' };
   }
@@ -341,6 +427,77 @@ export function setMeal(plan: MealPlan, dayIndex: number, slot: MealSlot, recipe
     i === dayIndex ? { ...d, meals: { ...d.meals, [slot]: { recipeId, locked: d.meals[slot].locked } } } : d,
   );
   return { ...plan, days, updatedAt: new Date().toISOString() };
+}
+
+export interface MealRef { day: number; slot: MealSlot }
+
+function withItems(plan: MealPlan, changes: { ref: MealRef; item: PlanItem }[]): MealPlan {
+  const days = plan.days.map((d, i) => {
+    const mine = changes.filter((c) => c.ref.day === i);
+    if (!mine.length) return d;
+    const meals = { ...d.meals };
+    for (const c of mine) meals[c.ref.slot] = c.item;
+    return { ...d, meals };
+  });
+  return { ...plan, days, updatedAt: new Date().toISOString() };
+}
+
+/** Déplace un repas : les deux emplacements sont échangés (rien n'est perdu). */
+export function moveMeal(plan: MealPlan, from: MealRef, to: MealRef): MealPlan {
+  if (from.day === to.day && from.slot === to.slot) return plan;
+  const a = plan.days[from.day]?.meals[from.slot];
+  const b = plan.days[to.day]?.meals[to.slot];
+  if (!a || !b) return plan;
+  return withItems(plan, [{ ref: to, item: { ...a } }, { ref: from, item: { ...b } }]);
+}
+
+/** Copie un repas vers un autre emplacement (le repas copié n'est pas verrouillé). */
+export function copyMeal(plan: MealPlan, from: MealRef, to: MealRef): MealPlan {
+  const a = plan.days[from.day]?.meals[from.slot];
+  if (!a?.recipeId || !plan.days[to.day]) return plan;
+  return withItems(plan, [{ ref: to, item: { recipeId: a.recipeId, locked: false } }]);
+}
+
+/** Retire un repas du menu : il reste vide, y compris quand on recompose les autres plats. */
+export function removeMeal(plan: MealPlan, ref: MealRef): MealPlan {
+  if (!plan.days[ref.day]) return plan;
+  return withItems(plan, [{ ref, item: { recipeId: null, locked: false, removed: true } }]);
+}
+
+export function setPlanHouseholdSize(plan: MealPlan, size: number): MealPlan {
+  const n = Math.min(30, Math.max(1, Math.round(size)));
+  return n === plan.householdSize ? plan : { ...plan, householdSize: n, updatedAt: new Date().toISOString() };
+}
+
+/** Copie un menu enregistré sur une nouvelle période, jour pour jour. */
+export function duplicatePlan(plan: MealPlan, startDate: string, newId: string = uid()): MealPlan {
+  const now = new Date().toISOString();
+  return {
+    ...plan,
+    id: newId,
+    name: `${defaultPlanName(plan.days.length, startDate)} (copie)`,
+    createdAt: now,
+    updatedAt: now,
+    saved: false,
+    days: plan.days.map((d, i) => ({
+      date: addDays(startDate, i),
+      meals: Object.fromEntries(ALL_SLOTS.map((s) => [s, { ...d.meals[s] }])) as Record<MealSlot, PlanItem>,
+    })),
+  };
+}
+
+/** Recettes servies dans les `days` jours précédant `before`, d'après les menus connus. */
+export function recentRecipeIds(plans: (MealPlan | null | undefined)[], before: string, days = 7): string[] {
+  const from = addDays(before, -days);
+  const ids = new Set<string>();
+  for (const p of plans) {
+    if (!p) continue;
+    for (const d of p.days) {
+      if (d.date < from || d.date >= before) continue;
+      for (const s of ALL_SLOTS) if (d.meals[s].recipeId) ids.add(d.meals[s].recipeId!);
+    }
+  }
+  return [...ids];
 }
 
 /** Indicateurs de variété utilisés par les tests et l'interface. */

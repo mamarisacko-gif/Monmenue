@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Refrigerator, Lock, RefreshCw, Wallet, HeartPulse, Store, Clock, Check, ChevronDown, Smartphone } from 'lucide-react';
 import { Logo, btn, ButtonLink, Chip } from '../components/ui';
 import { RecipeVisual } from '../components/RecipeVisual';
-import { useApp, useContent } from '../state/AppProvider';
+import { DEFAULT_PREFS, useApp, useContent } from '../state/AppProvider';
 import { generatePlan, replaceMeal } from '../lib/generator';
 import { SLOT_LABEL, CUISINES } from '../data/reference';
 import { formatMinutes, newSeed, todayISO } from '../lib/util';
@@ -314,7 +314,7 @@ function LiveDemo() {
   const [seed, setSeed] = useState(() => newSeed());
   const cuisines: CuisineId[] = mode === 'afrique' ? ['mali', 'senegal', 'cote_ivoire', 'afrique_centrale'] : mode === 'europe' ? ['europe'] : [];
   const prefs = useMemo(
-    () => ({ country: 'ML', language: 'fr' as const, householdSize: people, cuisines, weeklyBudget: null, maxMinutes: 180, avoidIngredients: [], diets: [], onboarded: true }),
+    () => ({ ...DEFAULT_PREFS, householdSize: people, cuisines, maxMinutes: 180, onboarded: true }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode, people],
   );

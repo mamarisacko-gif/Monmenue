@@ -32,12 +32,12 @@ export function FavoriteButton({ id, className = '' }: { id: string; className?:
  * Carte recette : la photo porte la carte, le texte reste en dessous, sans fond ni ombre.
  * Le nom peut aller sur deux lignes (jamais tronqué en plein mot : skill break-ui), au-delà il est coupé proprement.
  */
-export function RecipeCard({ recipe, compact = false }: { recipe: Recipe; compact?: boolean }) {
+export function RecipeCard({ recipe, compact = false, aspect }: { recipe: Recipe; compact?: boolean; /** Format de photo imposé (grille en mosaïque). */ aspect?: string }) {
   const { accessibleIds } = useApp();
   const locked = !accessibleIds.has(recipe.id);
   return (
     <Link to={`/app/recettes/${recipe.id}`} className="group block rounded-photo focus-visible:ring-offset-4">
-      <div className={`press relative overflow-hidden rounded-photo bg-sand ${compact ? 'aspect-[4/3]' : 'aspect-[4/5] sm:aspect-[5/6]'}`}>
+      <div className={`press relative overflow-hidden rounded-photo bg-sand ${aspect ?? (compact ? 'aspect-[4/3]' : 'aspect-[4/5] sm:aspect-[5/6]')}`}>
         <RecipeVisual recipe={recipe} alt="" sizes="(min-width: 1280px) 25vw, (min-width: 768px) 33vw, 50vw" className="transition-transform duration-700 ease-out group-hover:scale-[1.03]" />
         <FavoriteButton id={recipe.id} className="absolute right-2.5 top-2.5" />
         {locked && (

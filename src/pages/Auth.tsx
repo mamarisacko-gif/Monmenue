@@ -25,6 +25,35 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: R
   );
 }
 
+/** Renvoi du lien de confirmation, avec une pause d'une minute entre deux envois. */
+function ResendConfirmation({ email }: { email: string }) {
+  const { resendConfirmation } = useAuth();
+  const toast = useToast();
+  const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const resend = async () => {
+    if (!email.trim()) return setError('Indiquez d’abord votre adresse e-mail.');
+    setState('busy'); setError(null);
+    try {
+      await resendConfirmation(email.trim());
+      setState('sent');
+      toast('Nouveau lien envoyé. Pensez à regarder dans les courriers indésirables.', 'success');
+      window.setTimeout(() => setState('idle'), 60_000);
+    } catch (err) {
+      setError((err as Error).message);
+      setState('idle');
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <Button type="button" variant="secondary" className="w-full" disabled={state !== 'idle'} onClick={resend}>
+        {state === 'busy' ? 'Envoi…' : state === 'sent' ? 'Lien renvoyé' : 'Renvoyer le lien de confirmation'}
+      </Button>
+      {error && <p role="alert" className="text-sm font-semibold text-terra-700">{error}</p>}
+    </div>
+  );
+}
+
 function LocalModeNotice() {
   const { prefs } = useApp();
   return (
@@ -71,6 +100,7 @@ export function Login() {
             <Input id="login-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           {error && <p role="alert" className="text-sm font-semibold text-terra-700">{error}</p>}
+          {error && /confirmez/i.test(error) && <ResendConfirmation email={email} />}
           <Button type="submit" className="w-full" disabled={busy}>{busy ? 'Connexion…' : 'Se connecter'}</Button>
           <div className="flex flex-wrap justify-between gap-2 text-sm">
             <Link to="/mot-de-passe" className="font-semibold text-olive-700 underline underline-offset-2">Mot de passe oublié ?</Link>
@@ -119,8 +149,10 @@ export function Signup() {
         <div className="space-y-4 text-center">
           <MailCheck className="mx-auto h-12 w-12 text-olive-500" />
           <p className="text-ink-700">Un lien de confirmation a été envoyé à <strong>{email}</strong>. Ouvrez-le pour activer votre compte.</p>
-          <p className="text-sm text-ink-500">Vos préférences actuelles seront associées à votre compte à la première connexion.</p>
-          <ButtonLink to="/connexion" variant="secondary" className="w-full">Aller à la connexion</ButtonLink>
+          <p className="text-sm text-ink-500">Rien reçu après quelques minutes ? Regardez dans les courriers indésirables, ou demandez un nouveau lien.</p>
+          <ResendConfirmation email={email} />
+          <p className="text-sm text-ink-500">À votre première connexion, MonMenu vous proposera de garder sur votre compte les menus et préférences de cet appareil.</p>
+          <ButtonLink to="/connexion" className="w-full">Aller à la connexion</ButtonLink>
         </div>
       </AuthLayout>
     );

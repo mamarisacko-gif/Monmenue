@@ -293,5 +293,61 @@ set role anon;
 do $$ begin assert (select count(*) from public.app_settings where key = 'contact') = 1, 'contact public illisible'; end $$;
 reset role;
 
+-- ───────────── Phase 2 : frigo, notes personnelles, nouvelles préférences ─────────────
+insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000c1', 'carla@test.local', '{"country":"CI","terms_accepted":true,"privacy_accepted":true}');
+select pg_temp.act('00000000-0000-0000-0000-0000000000c1');
+set role authenticated;
+insert into public.pantry_items (user_id, ingredient_id, quantity, unit, expires_on) values ('00000000-0000-0000-0000-0000000000c1', 'riz_brise', 2, 'kg', current_date + 2);
+insert into public.recipe_notes (user_id, recipe_id, rating, note) values ('00000000-0000-0000-0000-0000000000c1', 'garba', 5, 'Un peu moins de piment.');
+update public.household_preferences set allergies = '{arachides}', equipment = '{four}', meal_slots = '{lunch,dinner}', plan_days = 30, skill_level = 'debutant'
+  where user_id = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin
+  assert (select count(*) from public.pantry_items) = 1, 'frigo : propre ligne invisible';
+  assert (select rating from public.recipe_notes where recipe_id = 'garba') = 5, 'note invisible';
+  begin
+    insert into public.recipe_notes (user_id, recipe_id, rating) values ('00000000-0000-0000-0000-0000000000c1', 'mafe', 6);
+    raise exception 'note hors bornes acceptée';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.household_preferences set allergies = '{poussiere}' where user_id = '00000000-0000-0000-0000-0000000000c1';
+    raise exception 'allergène inconnu accepté';
+  exception when check_violation then null;
+  end;
+  assert (select jsonb_array_length(public.export_my_data() -> 'pantry_items')) = 1, 'export : frigo absent';
+  assert (select jsonb_array_length(public.export_my_data() -> 'recipe_notes')) = 1, 'export : notes absentes';
+end $$;
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  assert (select count(*) from public.pantry_items) = 0, 'frigo d’un autre membre lisible';
+  assert (select count(*) from public.recipe_notes) = 0, 'notes d’un autre membre lisibles';
+  begin
+    insert into public.pantry_items (user_id, ingredient_id) values ('00000000-0000-0000-0000-0000000000c1', 'oignon');
+    raise exception 'écriture dans le frigo d’un autre acceptée';
+  exception when insufficient_privilege then null;
+  end;
+  update public.recipe_notes set note = 'piraté' where user_id = '00000000-0000-0000-0000-0000000000c1';
+  delete from public.pantry_items where user_id = '00000000-0000-0000-0000-0000000000c1';
+end $$;
+reset role;
+do $$ begin
+  assert (select note from public.recipe_notes where user_id = '00000000-0000-0000-0000-0000000000c1' and recipe_id = 'garba') = 'Un peu moins de piment.', 'note modifiée par un autre';
+  assert (select count(*) from public.pantry_items where user_id = '00000000-0000-0000-0000-0000000000c1') = 1, 'frigo supprimé par un autre';
+  assert (select count(*) from public.ingredients where category = 'viandes_poissons') = 0, 'ancien rayon restant';
+  assert (select count(*) from public.recipes where is_free and cuisine_id = 'afrique_centrale') >= 3, 'moins de 3 recettes gratuites';
+end $$;
+select pg_temp.act(null);
+set role anon;
+do $$ begin
+  begin
+    perform 1 from public.pantry_items;
+    raise exception 'frigo lisible sans compte';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 \o
 select 'Tous les tests SQL/RLS sont passés' as resultat;

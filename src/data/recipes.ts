@@ -841,6 +841,28 @@ const defs: Def[] = [
   },
 ];
 
+/**
+ * Recettes ouvertes à l'offre gratuite en plus de celles marquées `free` :
+ * au moins trois recettes complètes par cuisine (cahier des charges, catalogue).
+ */
+const EXTRA_FREE = new Set(['kedjenou', 'poulet-moambe', 'pondu', 'beignets-haricots', 'harira']);
+
+/**
+ * Matériel particulier repéré dans les étapes. « gril|four » : l'un ou l'autre suffit.
+ * Les ustensiles courants (marmite, poêle, couteau, couscoussier) ne sont pas listés.
+ */
+const EQUIPMENT: Record<string, string[]> = {
+  'capitaine-braise': ['gril|four'],
+  'dibi-agneau': ['gril|four'],
+  'attieke-poisson-braise': ['gril|four'],
+  'quiche-lorraine': ['four'],
+  'poulet-roti': ['four'],
+  samsa: ['mixeur'],
+  gaspacho: ['mixeur'],
+  ndole: ['mixeur'],
+  gnamakoudji: ['mixeur'],
+};
+
 export const DEMO_RECIPES: Recipe[] = defs.map((d) => ({
   id: d.id,
   name: d.name,
@@ -857,7 +879,9 @@ export const DEMO_RECIPES: Recipe[] = defs.map((d) => ({
   ingredients: parseIngredients(d.ing),
   steps: d.steps,
   tags: d.tags ?? [],
-  free: Boolean(d.free),
+  free: Boolean(d.free) || EXTRA_FREE.has(d.id),
+  equipment: EQUIPMENT[d.id] ?? [],
+  authorName: 'Équipe MonMenu',
   editorialStatus: 'demo',
   published: true,
 }));
