@@ -10,8 +10,10 @@ import { RecipeCard } from '../components/RecipeCard';
 import { RecipePicker } from '../components/RecipePicker';
 import { ButtonLink, EmptyState } from '../components/ui';
 import type { MealSlot } from '../lib/types';
+import { useSeo } from '../lib/seo';
 
 export default function Dashboard() {
+  useSeo({ title: 'Aujourd’hui', description: 'Vos repas du jour et les prochaines étapes de votre semaine.', noindex: true });
   const app = useApp();
   const { session, configured } = useAuth();
   const { recipeMap, ready } = useContent();
@@ -101,7 +103,7 @@ export default function Dashboard() {
         )}
       </section>
 
-      <section aria-label="Raccourcis" className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="Raccourcis" className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-3">
         <QuickLink to="/app/menus" icon={CalendarDays} title="La semaine" text={app.currentPlan ? app.currentPlan.name : 'Préparer 7 jours de repas'} />
         <QuickLink
           to="/app/courses"

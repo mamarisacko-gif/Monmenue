@@ -1,3 +1,4 @@
+import { asset } from '../lib/site';
 import { memo, useState } from 'react';
 import { UtensilsCrossed } from 'lucide-react';
 import type { Recipe } from '../lib/types';
@@ -18,8 +19,8 @@ export function photoSources(recipe: Pick<Recipe, 'id' | 'photoUrl'>): { src: st
   if (recipe.photoUrl) return { src: recipe.photoUrl, generated: false };
   if (GENERATED_PHOTOS.has(recipe.id)) {
     return {
-      src: `photos/${recipe.id}-1280.webp`,
-      srcSet: `photos/${recipe.id}-640.webp 640w, photos/${recipe.id}-1280.webp 1280w`,
+      src: asset(`photos/${recipe.id}-1280.webp`),
+      srcSet: `${asset(`photos/${recipe.id}-640.webp`)} 640w, ${asset(`photos/${recipe.id}-1280.webp`)} 1280w`,
       generated: true,
     };
   }

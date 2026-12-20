@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const BASE = process.env.E2E_BASE ?? 'http://localhost:4173/';
+const BASE = process.env.E2E_BASE ?? 'http://localhost:4173/Monmenue/';
 const SHOTS = require('path').join(__dirname, 'screenshots'); require('fs').mkdirSync(SHOTS, { recursive: true });
 const assert = (c, m) => { if (!c) throw new Error('ÉCHEC: ' + m); console.log('  ✓', m); };
 (async () => {
@@ -8,7 +8,7 @@ const assert = (c, m) => { if (!c) throw new Error('ÉCHEC: ' + m); console.log(
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
   p.setDefaultTimeout(8000);
   try {
-    await p.goto(BASE + '#/admin');
+    await p.goto(BASE + 'admin');
     await p.getByText('démonstration locale').first().waitFor();
     assert(true, 'accès refusé sans rôle, choix d’un rôle de démo proposé');
 
@@ -58,7 +58,7 @@ const assert = (c, m) => { if (!c) throw new Error('ÉCHEC: ' + m); console.log(
     await p.keyboard.press('Escape');
 
     // Visible côté public avec métadonnées
-    await p.goto(BASE + '#/app/sante');
+    await p.goto(BASE + 'app/sante');
     await p.getByText(pub.title).first().waitFor();
     await p.getByText(pub.title).first().click();
     await p.getByText(/Relecteur santé \(démo\)|Relu par/).first().waitFor();
@@ -67,11 +67,11 @@ const assert = (c, m) => { if (!c) throw new Error('ÉCHEC: ' + m); console.log(
     await p.screenshot({ path: `${SHOTS}/sante-article.png` });
 
     // Tarifs : désactiver l'aperçu → 30 jours verrouillé
-    await p.goto(BASE + '#/admin?onglet=pricing');
+    await p.goto(BASE + 'admin?onglet=pricing');
     await p.getByRole('button', { name: 'Administrateur' }).first().click().catch(() => {});
     await p.getByRole('switch', { name: 'Aperçu toutes fonctionnalités' }).click();
     await p.waitForTimeout(300);
-    await p.goto(BASE + '#/app/menus');
+    await p.goto(BASE + 'app/menus');
     await p.getByRole('button', { name: /30 jours/ }).click();
     await p.getByText(/font partie de Premium/).first().waitFor();
     assert(true, 'aperçu désactivé : la génération 30 jours est réservée au Premium');

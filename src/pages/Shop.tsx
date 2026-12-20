@@ -1,3 +1,4 @@
+import { currentSiteUrl } from '../lib/site';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Download, FileText, Check, ShieldCheck, Loader2, Lock, BadgeCheck } from 'lucide-react';
@@ -6,6 +7,7 @@ import { callFunction, isSupabaseConfigured, supabase } from '../lib/supabase';
 import { formatMoney } from '../lib/money';
 import { Badge, Button, Card, DemoBadge, EmptyState, Input, Notice, PageHeader, btn } from '../components/ui';
 import type { Guide, OrderStatus } from '../lib/types';
+import { useSeo } from '../lib/seo';
 
 export function GuideCover({ guide, className = '' }: { guide: Guide; className?: string }) {
   const dark = guide.cover.from !== '#FAF7EF' && guide.cover.from !== '#E3EADD';
@@ -30,6 +32,7 @@ function priceLabel(g: Guide, zone: string) {
 }
 
 export default function Shop() {
+  useSeo({ title: 'Guides pratiques', description: 'Guides à télécharger pour organiser les repas de la famille : batch cooking, petits budgets, conservation.' });
   const { guides } = useContent();
   const { zone } = useApp();
   const list = guides.filter((g) => g.published);
@@ -61,6 +64,7 @@ export function GuideDetail() {
   const [busy, setBusy] = useState(false);
   const [promo, setPromo] = useState('');
   const [paid, setPaid] = useState(false);
+  useSeo(g ? { title: g.title, description: g.subtitle || g.description } : { title: 'Guide introuvable', description: 'Ce lien ne correspond à aucun guide publié.', noindex: true });
 
   useEffect(() => {
     if (!supabase || !session || !g) return;
@@ -157,6 +161,7 @@ const STATUS_TEXT: Record<OrderStatus, string> = {
 
 /** Page de retour du prestataire : affiche l'état RÉEL de la commande lu en base (jamais d'après l'URL). */
 export function PaymentReturn() {
+  useSeo({ title: 'Retour de paiement', description: 'Vérification de votre paiement.', noindex: true });
   const [params] = useSearchParams();
   const id = params.get('commande');
   const [status, setStatus] = useState<OrderStatus | 'unknown' | null>(null);
@@ -182,7 +187,7 @@ export function PaymentReturn() {
       <p className="mt-2 text-ink-500">{status === 'unknown' ? 'Nous ne trouvons pas cette commande. Si un montant a été débité, gardez le reçu du prestataire et contactez-nous.' : status ? STATUS_TEXT[status] : 'Vérification auprès du serveur…'}</p>
       {status === 'paid' && kind?.kind === 'guide' && <Link to={`/app/boutique/${kind.product}`} className={`mt-6 ${btn('primary', 'lg')}`}>Télécharger mon guide</Link>}
       {status === 'paid' && kind?.kind === 'subscription' && (
-        <button type="button" onClick={() => { window.location.hash = '#/app'; window.location.reload(); }} className={`mt-6 ${btn('primary', 'lg')}`}>
+        <button type="button" onClick={() => { window.location.assign(currentSiteUrl('app')); }} className={`mt-6 ${btn('primary', 'lg')}`}>
           Ouvrir MonMenu
         </button>
       )}

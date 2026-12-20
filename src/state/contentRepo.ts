@@ -9,6 +9,7 @@ import { DEFAULT_OFFERS } from '../lib/entitlements';
 import { canTransition } from '../lib/permissions';
 import { photoPublicUrl, supabase } from '../lib/supabase';
 import { uid } from '../lib/util';
+import { SUPPORT_LIMITS, type ContactSettings, type SupportRequest, type SupportRequestInput } from '../lib/contact';
 
 export interface NotificationTemplate {
   id: string;
@@ -29,13 +30,15 @@ export interface AdminUser {
   tier: string;
 }
 
+export interface AppSettings { previewUnlockAll: boolean; contact?: ContactSettings }
+
 export interface ContentSnapshot {
   recipes: Recipe[];
   ingredients: Ingredient[];
   guides: Guide[];
   health: HealthArticle[];
   offers: PlanOffer[];
-  settings: { previewUnlockAll: boolean };
+  settings: AppSettings;
 }
 
 export interface Actor {
@@ -67,6 +70,11 @@ export interface ContentRepo {
   listUsers(): Promise<AdminUser[]>;
   setRole(userId: string, role: Role, enabled: boolean): Promise<void>;
   setSetting(key: 'preview_unlock_all', value: boolean): Promise<void>;
+  saveContact(c: ContactSettings): Promise<void>;
+  /** Formulaire de contact : enregistré côté serveur (table support_requests), jamais simulé. */
+  sendSupportRequest(r: SupportRequestInput): Promise<void>;
+  listSupportRequests(): Promise<SupportRequest[]>;
+  setSupportRequestStatus(id: string, status: SupportRequest['status']): Promise<void>;
   stats(): Promise<Record<string, number | null>>;
   uploadPhoto(file: File, recipeId: string): Promise<string>;
   uploadGuidePdf(file: File, guideId: string): Promise<string>;
@@ -85,7 +93,7 @@ interface LocalOverlay {
   offers?: PlanOffer[];
   promotions?: Promotion[];
   templates?: NotificationTemplate[];
-  settings?: { previewUnlockAll: boolean };
+  settings?: AppSettings;
 }
 
 function readOverlay(): LocalOverlay {
@@ -112,6 +120,21 @@ const fileToDataUrl = (file: File) =>
     r.onerror = () => reject(r.error);
     r.readAsDataURL(file);
   });
+
+/**
+ * Catalogue intégré à l'application : affiché immédiatement au premier chargement (réseau lent,
+ * hors connexion) en attendant la réponse du serveur, pour qu'aucune page ne reste blanche.
+ */
+export function bundledSnapshot(): ContentSnapshot {
+  return {
+    recipes: DEMO_RECIPES,
+    ingredients: INGREDIENTS.slice(),
+    guides: DEFAULT_GUIDES,
+    health: SEED_HEALTH_ARTICLES,
+    offers: DEFAULT_OFFERS,
+    settings: { previewUnlockAll: false },
+  };
+}
 
 export const localRepo: ContentRepo = {
   mode: 'local',
@@ -169,7 +192,13 @@ export const localRepo: ContentRepo = {
   async listOrders() { return []; },
   async listUsers() { return []; },
   async setRole() { throw new Error('La gestion des rôles nécessite Supabase.'); },
-  async setSetting(_key, value) { const o = readOverlay(); o.settings = { previewUnlockAll: value }; writeOverlay(o); },
+  async setSetting(_key, value) { const o = readOverlay(); o.settings = { ...o.settings, previewUnlockAll: value }; writeOverlay(o); },
+  async saveContact(c) { const o = readOverlay(); o.settings = { previewUnlockAll: o.settings?.previewUnlockAll ?? true, contact: c }; writeOverlay(o); },
+  async sendSupportRequest() {
+    throw new Error('L’envoi de messages n’est pas disponible dans la version de démonstration : utilisez WhatsApp ou l’e-mail indiqués sur cette page.');
+  },
+  async listSupportRequests() { return []; },
+  async setSupportRequestStatus() {},
   async stats() {
     const s = await this.load();
     return {
@@ -247,7 +276,10 @@ export function supabaseRepo(): ContentRepo {
         offers: must(offers).map((o: Row) => ({
           id: o.id, name: o.name, tagline: o.tagline, features: o.features, priceFcfa: o.price_fcfa, priceEur: o.price_eur === null ? null : Number(o.price_eur),
         })),
-        settings: { previewUnlockAll: must(settings).find((s: Row) => s.key === 'preview_unlock_all')?.value === true },
+        settings: {
+          previewUnlockAll: must(settings).find((s: Row) => s.key === 'preview_unlock_all')?.value === true,
+          contact: (must(settings).find((s: Row) => s.key === 'contact')?.value as ContactSettings | undefined) ?? undefined,
+        },
       };
     },
     async saveRecipe(r) {
@@ -343,6 +375,25 @@ export function supabaseRepo(): ContentRepo {
       else must(await db.from('user_roles').delete().eq('user_id', userId).eq('role', role));
     },
     async setSetting(key, value) { must(await db.from('app_settings').upsert({ key, value, updated_at: new Date().toISOString() })); },
+    async saveContact(c) { must(await db.from('app_settings').upsert({ key: 'contact', value: c, updated_at: new Date().toISOString() })); },
+    async sendSupportRequest(r) {
+      const { error } = await db.from('support_requests').insert({
+        name: r.name.trim().slice(0, SUPPORT_LIMITS.name),
+        reply_to: r.replyTo.trim().slice(0, SUPPORT_LIMITS.replyTo),
+        topic: r.topic,
+        message: r.message.trim().slice(0, SUPPORT_LIMITS.messageMax),
+        consent_at: new Date().toISOString(),
+      });
+      if (error) {
+        if (/trop de messages/i.test(error.message)) throw new Error('Trop de messages envoyés en peu de temps. Réessayez dans une heure, ou écrivez-nous sur WhatsApp.');
+        throw new Error('Le message n’a pas pu être envoyé. Vérifiez votre connexion et réessayez.');
+      }
+    },
+    async listSupportRequests() {
+      const rows = must(await db.from('support_requests').select('*').order('created_at', { ascending: false }).limit(200));
+      return rows.map((r: Row) => ({ id: r.id, createdAt: r.created_at, status: r.status, name: r.name, replyTo: r.reply_to, topic: r.topic, message: r.message }));
+    },
+    async setSupportRequestStatus(id, status) { must(await db.from('support_requests').update({ status }).eq('id', id)); },
     async stats() { return must(await db.rpc('admin_stats')) as Record<string, number | null>; },
     async uploadPhoto(file, recipeId) {
       const ext = file.name.split('.').pop()?.toLowerCase() ?? 'jpg';

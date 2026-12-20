@@ -13,6 +13,7 @@ import { uid } from '../lib/util';
 import { Button, EmptyState, Field, Input, LockedPanel, Notice, PageHeader, Select, Sheet, btn } from '../components/ui';
 import type { ShelfCategory, ShoppingItem, Unit } from '../lib/types';
 import type { PriceUnit } from '../lib/prices';
+import { useSeo } from '../lib/seo';
 
 const EDIT_UNITS: Unit[] = ['g', 'kg', 'ml', 'l', 'piece', 'botte', 'gousse', 'cas', 'cac'];
 const PRICE_UNITS: { id: PriceUnit; label: string }[] = [
@@ -20,6 +21,7 @@ const PRICE_UNITS: { id: PriceUnit; label: string }[] = [
 ];
 
 export default function Shopping() {
+  useSeo({ title: 'Liste de courses', description: 'Votre liste de courses de la semaine, rangée par rayon.', noindex: true });
   const app = useApp();
   const toast = useToast();
   const build = useBuildShoppingList();

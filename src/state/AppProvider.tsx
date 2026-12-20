@@ -1,3 +1,4 @@
+import { currentSiteUrl } from '../lib/site';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   CurrencyCode, Feature, HouseholdPreferences, MealPlan, NotificationPreferences, PlanTier, Recipe, Role, ShoppingList,
@@ -7,7 +8,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { hasFeature } from '../lib/entitlements';
 import { COUNTRY_MAP } from '../data/reference';
 import { setIngredients } from '../data/ingredients';
-import { localRepo, supabaseRepo, type Actor, type ContentRepo, type ContentSnapshot } from './contentRepo';
+import { bundledSnapshot, localRepo, supabaseRepo, type Actor, type ContentRepo, type ContentSnapshot } from './contentRepo';
 import * as sync from './sync';
 import { uid } from '../lib/util';
 
@@ -67,7 +68,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       if (event === 'PASSWORD_RECOVERY') {
         setRecovery(true);
-        window.location.hash = '#/mot-de-passe';
+        if (!window.location.pathname.endsWith('/mot-de-passe')) window.location.assign(currentSiteUrl('mot-de-passe'));
       }
       void load(s?.user ?? null);
     });
@@ -88,7 +89,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase.auth.signUp({
         email, password,
         options: {
-          emailRedirectTo: `${window.location.origin}${window.location.pathname}`,
+          emailRedirectTo: currentSiteUrl('app'),
           data: { country: meta.country, language: meta.language, terms_accepted: true, privacy_accepted: true, marketing_consent: meta.marketing },
         },
       });
@@ -98,7 +99,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
     async signOut() { await supabase?.auth.signOut(); },
     async resetPassword(email) {
       if (!supabase) throw new Error('Serveur non configuré.');
-      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}${window.location.pathname}` });
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: currentSiteUrl('mot-de-passe') });
       if (error) throw new Error(frenchAuthError(error.message));
     },
     recovery,
@@ -137,7 +138,7 @@ function ContentProvider({ children }: { children: ReactNode }) {
   const repo = useMemo(() => (isSupabaseConfigured ? supabaseRepo() : localRepo), []);
   const [snap, setSnap] = useState<ContentSnapshot | null>(() => {
     if (!isSupabaseConfigured) return null;
-    try { return JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null'); } catch { return null; }
+    try { return JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') ?? bundledSnapshot(); } catch { return bundledSnapshot(); }
   });
   const [error, setError] = useState<string | null>(null);
 

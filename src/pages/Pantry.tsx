@@ -9,8 +9,10 @@ import { normalize, formatMinutes, uid } from '../lib/util';
 import { totalMinutes } from '../lib/recipeUtils';
 import { Button, Chip, EmptyState, Input, PageHeader, Toggle } from '../components/ui';
 import { RecipeVisual } from '../components/RecipeVisual';
+import { useSeo } from '../lib/seo';
 
 export default function Pantry() {
+  useSeo({ title: 'Mon frigo', description: 'Indiquez ce que vous avez déjà pour trouver des recettes qui l’utilisent.', noindex: true });
   const app = useApp();
   const toast = useToast();
   const { published } = useContent();
@@ -58,7 +60,7 @@ export default function Pantry() {
               <div className="mt-4 border-t border-ink/10 pt-4">
                 <div className="mb-2 flex items-center justify-between">
                   <p className="tnum text-sm font-bold">Cochés : {selected.length}</p>
-                  <button type="button" className="press -mr-2 h-10 rounded-full px-3 text-sm font-semibold text-terra-700" onClick={() => setSelected([])}>Tout décocher</button>
+                  <button type="button" className="press -mr-2 h-11 rounded-full px-3 text-sm font-semibold text-terra-700" onClick={() => setSelected([])}>Tout décocher</button>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {selected.map((id) => (

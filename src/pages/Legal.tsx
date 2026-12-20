@@ -2,11 +2,11 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Logo, Notice } from '../components/ui';
 import { SiteFooter } from './Landing';
-import { SUPPORT_EMAIL } from '../lib/config';
 import NotFound from './NotFound';
+import { useSeo } from '../lib/seo';
 
 const UPDATED = '18 décembre 2026';
-const contact = SUPPORT_EMAIL || 'adresse de contact à renseigner (variable VITE_SUPPORT_EMAIL)';
+const contact = 'la page Contact de MonMenu (WhatsApp, e-mail ou formulaire)';
 
 type Doc = { title: string; sections: [string, string[]][] };
 
@@ -102,12 +102,13 @@ const DOCS: Record<string, Doc> = {
 export default function Legal() {
   const { page = '' } = useParams();
   const doc = DOCS[page];
+  useSeo({ title: doc?.title ?? 'Page introuvable', description: doc ? `${doc.title} de MonMenu : document de travail pour la version de lancement.` : 'Document introuvable.', noindex: !doc });
   if (!doc) return <NotFound />;
   return (
     <div className="min-h-dvh bg-cream">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-5 py-6">
-        <Link to="/" aria-label="Accueil"><Logo /></Link>
-        <Link to="/" className="inline-flex items-center gap-1 text-sm font-semibold text-ink-500 hover:text-ink"><ArrowLeft className="h-4 w-4" /> Accueil</Link>
+        <Link to="/" aria-label="MonMenu, accueil" className="inline-flex min-h-11 items-center"><Logo /></Link>
+        <Link to="/" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-ink-500 hover:text-ink"><ArrowLeft className="h-4 w-4" aria-hidden /> Accueil</Link>
       </header>
       <main className="mx-auto max-w-3xl px-5 pb-16">
         <h1 className="text-3xl font-extrabold sm:text-4xl">{doc.title}</h1>
@@ -121,7 +122,7 @@ export default function Legal() {
             </section>
           ))}
         </div>
-        <nav className="mt-12 flex flex-wrap gap-4 text-sm font-semibold text-olive-700">
+        <nav className="mt-12 flex flex-wrap gap-x-6 text-sm font-semibold text-olive-700 [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center">
           {Object.entries(DOCS).filter(([k]) => k !== page).map(([k, d]) => <Link key={k} to={`/legal/${k}`}>{d.title}</Link>)}
         </nav>
       </main>

@@ -10,7 +10,9 @@ import { formatMinutes, newSeed, todayISO } from '../lib/util';
 import { totalMinutes } from '../lib/recipeUtils';
 import type { CuisineId, MealPlan, MealSlot } from '../lib/types';
 import { formatMoney } from '../lib/money';
-import { SUPPORT_EMAIL } from '../lib/config';
+import { asset } from '../lib/site';
+import { DEFAULT_DESCRIPTION, organizationJsonLd, useSeo } from '../lib/seo';
+import { resolveContact, whatsappUrl } from '../lib/contact';
 
 const CUISINE_PHOTO: Record<CuisineId, string> = {
   mali: 'tiguadeguena',
@@ -21,7 +23,7 @@ const CUISINE_PHOTO: Record<CuisineId, string> = {
   europe: 'ratatouille',
 };
 
-/** Ancre interne compatible avec le routage par hash (#/…) : défilement sans changer l'URL. */
+/** Ancre interne : défilement doux et focus sur la section, sans changer l'adresse. */
 const jump = (id: string) => (e: { preventDefault(): void }) => {
   e.preventDefault();
   const el = document.getElementById(id);
@@ -38,6 +40,7 @@ const STEPS = [
 export default function Landing() {
   const { recipeMap, published, offers, ready } = useContent();
   const { prefs } = useApp();
+  useSeo({ title: 'Menus de la semaine, recettes et liste de courses', description: DEFAULT_DESCRIPTION, jsonLd: organizationJsonLd() });
   const startHref = prefs.onboarded ? '/app' : '/demarrer';
   const startLabel = prefs.onboarded ? 'Ouvrir mon menu' : 'Composer mon menu';
   const counts = useMemo(() => {
@@ -51,14 +54,14 @@ export default function Landing() {
       <header className="material sticky top-0 z-40" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3 lg:px-10">
           <Link to="/" aria-label="MonMenu, accueil" className="flex h-11 items-center"><Logo /></Link>
-          <nav className="hidden items-center gap-8 text-[15px] font-semibold text-ink-700 md:flex" aria-label="Sections">
-            <a href="#essai" onClick={jump('essai')} className="hover:text-olive-700">Essayer</a>
-            <a href="#cuisines" onClick={jump('cuisines')} className="hover:text-olive-700">Recettes</a>
-            <a href="#tarifs" onClick={jump('tarifs')} className="hover:text-olive-700">Tarifs</a>
-            <a href="#questions" onClick={jump('questions')} className="hover:text-olive-700">Questions</a>
+          <nav className="hidden items-center gap-8 text-[15px] font-semibold text-ink-700 lg:flex" aria-label="Sections">
+            <a href="#essai" onClick={jump('essai')} className="inline-flex min-h-11 items-center hover:text-olive-700">Essayer</a>
+            <a href="#cuisines" onClick={jump('cuisines')} className="inline-flex min-h-11 items-center hover:text-olive-700">Recettes</a>
+            <a href="#tarifs" onClick={jump('tarifs')} className="inline-flex min-h-11 items-center hover:text-olive-700">Tarifs</a>
+            <a href="#questions" onClick={jump('questions')} className="inline-flex min-h-11 items-center hover:text-olive-700">Questions</a>
           </nav>
           <div className="flex items-center gap-1 sm:gap-2">
-            <Link to="/connexion" className="press hidden h-10 items-center rounded-full px-4 text-[15px] font-semibold text-ink-700 hover:bg-ink/5 sm:inline-flex">Se connecter</Link>
+            <Link to="/connexion" className="press hidden h-11 items-center rounded-full px-4 text-[15px] font-semibold text-ink-700 hover:bg-ink/5 sm:inline-flex">Se connecter</Link>
             <ButtonLink to={startHref} size="sm">{prefs.onboarded ? 'Ouvrir mon menu' : 'Commencer'}</ButtonLink>
           </div>
         </div>
@@ -72,20 +75,19 @@ export default function Landing() {
               Ne vous demandez plus ce que vous allez cuisiner aujourd’hui.
             </h1>
             <p className="mt-6 text-lg leading-relaxed text-ink-700" style={{ ['--d' as string]: '110ms', ['--rise' as string]: '12px' }}>
-              MonMenu compose les repas de votre journée ou de votre semaine, avec des plats du Mali, du Sénégal, de Côte d’Ivoire, d’Afrique centrale, du Maghreb et d’Europe.
-              Puis il prépare la liste de courses.
+              MonMenu prépare vos idées de repas, votre semaine et votre liste de courses selon votre foyer, vos goûts et votre budget.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3" style={{ ['--d' as string]: '180ms', ['--rise' as string]: '8px' }}>
               <Link to={startHref} className={btn('accent', 'lg')}>{startLabel}</Link>
-              <a href="#essai" onClick={jump('essai')} className={btn('ghost', 'lg', 'underline-offset-4 hover:underline')}>Essayer ici</a>
+              <a href="#essai" onClick={jump('essai')} className={btn('secondary', 'lg')}>Essayer sans compte</a>
             </div>
-            <p className="mt-4 text-sm text-ink-500" style={{ ['--d' as string]: '180ms', ['--rise' as string]: '0px' }}>Gratuit pour commencer, sans compte.</p>
+            <p className="mt-4 max-w-md text-sm leading-relaxed text-ink-500" style={{ ['--d' as string]: '180ms', ['--rise' as string]: '0px' }}>Plats du Mali, du Sénégal, de Côte d’Ivoire, d’Afrique centrale, du Maghreb et d’Europe. Gratuit pour commencer.</p>
           </div>
           <figure className="relative -mx-5 order-first md:order-none md:mx-0">
             <picture>
               <img
-                src="photos/hero-table-1280.webp"
-                srcSet="photos/hero-table-640.webp 640w, photos/hero-table-1280.webp 1280w"
+                src={asset('photos/hero-table-1280.webp')}
+                srcSet={`${asset('photos/hero-table-640.webp')} 640w, ${asset('photos/hero-table-1280.webp')} 1280w`}
                 sizes="(min-width: 768px) 55vw, 100vw"
                 width={1280}
                 height={720}
@@ -342,9 +344,9 @@ function LiveDemo() {
           ))}
         </div>
         <div className="flex items-center rounded-full bg-cream" role="group" aria-label="Nombre de personnes">
-          <button type="button" className="press grid h-10 w-10 place-items-center rounded-full text-lg font-bold hover:bg-white" onClick={() => setPeople((p) => Math.max(1, p - 1))} aria-label="Une personne de moins">−</button>
+          <button type="button" className="press grid h-11 w-11 place-items-center rounded-full text-lg font-bold hover:bg-white" onClick={() => setPeople((p) => Math.max(1, p - 1))} aria-label="Une personne de moins">−</button>
           <span className="tnum w-[7.5rem] text-center text-sm font-semibold" aria-live="polite">{people} personne{people > 1 ? 's' : ''}</span>
-          <button type="button" className="press grid h-10 w-10 place-items-center rounded-full text-lg font-bold hover:bg-white" onClick={() => setPeople((p) => Math.min(20, p + 1))} aria-label="Une personne de plus">+</button>
+          <button type="button" className="press grid h-11 w-11 place-items-center rounded-full text-lg font-bold hover:bg-white" onClick={() => setPeople((p) => Math.min(20, p + 1))} aria-label="Une personne de plus">+</button>
         </div>
         <button type="button" onClick={() => { setSeed(newSeed()); setOverride(null); }} className={btn('primary', 'sm', 'sm:ml-auto')}>
           <RefreshCw className="h-4 w-4" aria-hidden /> Un autre menu
@@ -381,6 +383,8 @@ function LiveDemo() {
 }
 
 export function SiteFooter() {
+  const { settings } = useContent();
+  const contact = resolveContact(settings.contact);
   return (
     <footer className="bg-olive-900 text-cream" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
       <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:grid-cols-2 md:grid-cols-4 lg:px-10">
@@ -390,12 +394,12 @@ export function SiteFooter() {
         </div>
         <div className="space-y-2.5 text-sm">
           <p className="font-bold">Contact</p>
-          {SUPPORT_EMAIL ? (
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="block break-all text-cream/70 hover:text-cream">{SUPPORT_EMAIL}</a>
-          ) : (
-            <p className="text-cream/70">Adresse de contact bientôt disponible</p>
+          <Link to="/contact" className="flex min-h-11 items-center font-semibold text-cream hover:underline">Nous écrire</Link>
+          {contact.whatsapp && (
+            <a href={whatsappUrl(contact.whatsapp)} target="_blank" rel="noreferrer" className="flex min-h-11 items-center text-cream/70 hover:text-cream">WhatsApp : {contact.whatsapp}</a>
           )}
-          <p className="text-cream/70">Bamako, Mali</p>
+          {contact.email && <a href={`mailto:${contact.email}`} className="flex min-h-11 items-center break-all text-cream/70 hover:text-cream">{contact.email}</a>}
+          <p className="text-cream/70">{contact.city}, {contact.country}</p>
         </div>
         <div className="space-y-2.5 text-sm">
           <p className="font-bold">Informations</p>

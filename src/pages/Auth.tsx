@@ -3,15 +3,16 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, MailCheck } from 'lucide-react';
 import { useApp, useAuth, useToast } from '../state/AppProvider';
 import { Button, ButtonLink, Card, Field, Input, Logo, Notice } from '../components/ui';
+import { useSeo } from '../lib/seo';
 
 function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
     <div className="grid min-h-dvh place-items-center bg-cream px-4 py-10">
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center justify-between">
-          <Link to="/" aria-label="Accueil"><Logo /></Link>
-          <Link to="/app" className="inline-flex items-center gap-1 text-sm font-semibold text-ink-500 hover:text-ink">
-            <ArrowLeft className="h-4 w-4" /> Retour à l’application
+          <Link to="/" aria-label="MonMenu, accueil" className="inline-flex min-h-11 items-center"><Logo /></Link>
+          <Link to="/app" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-ink-500 hover:text-ink">
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Retour à l’application
           </Link>
         </div>
         <Card className="p-6 sm:p-8">
@@ -38,6 +39,7 @@ function LocalModeNotice() {
 }
 
 export function Login() {
+  useSeo({ title: 'Se connecter', description: 'Connectez-vous à MonMenu pour retrouver vos menus, vos favoris et votre liste de courses sur tous vos appareils.', noindex: true });
   const { configured, signIn } = useAuth();
   const nav = useNavigate();
   const [params] = useSearchParams();
@@ -81,6 +83,7 @@ export function Login() {
 }
 
 export function Signup() {
+  useSeo({ title: 'Créer un compte', description: 'Créez votre compte MonMenu pour enregistrer vos menus et votre liste de courses.', noindex: true });
   const { configured, signUp } = useAuth();
   const app = useApp();
   const nav = useNavigate();
@@ -165,6 +168,7 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: (v
 }
 
 export function PasswordReset() {
+  useSeo({ title: 'Mot de passe', description: 'Réinitialisez le mot de passe de votre compte MonMenu.', noindex: true });
   const { configured, resetPassword, recovery, updatePassword } = useAuth();
   const toast = useToast();
   const nav = useNavigate();

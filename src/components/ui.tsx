@@ -19,7 +19,7 @@ const VARIANTS: Record<Variant, string> = {
   danger: 'bg-terra-50 text-terra-700 hover:bg-terra-100',
   inverse: 'bg-cream text-olive-800 hover:bg-white',
 };
-const SIZES = { sm: 'h-10 px-4 text-sm gap-1.5', md: 'h-12 px-5 text-[15px] gap-2', lg: 'h-14 px-7 text-base gap-2.5' };
+const SIZES = { sm: 'h-11 px-4 text-sm gap-1.5', md: 'h-12 px-5 text-[15px] gap-2', lg: 'h-14 px-7 text-base gap-2.5' };
 
 export function btn(variant: Variant = 'primary', size: keyof typeof SIZES = 'md', extra = '') {
   return `press inline-flex items-center justify-center whitespace-nowrap rounded-full font-semibold disabled:opacity-45 disabled:pointer-events-none ${VARIANTS[variant]} ${SIZES[size]} ${extra}`;
@@ -49,7 +49,7 @@ export function Chip({ active, onClick, children, className = '' }: { active?: b
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold ${
+      className={`press inline-flex min-h-11 max-w-full shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-left text-sm font-semibold [overflow-wrap:anywhere] ${
         active ? 'bg-olive-800 text-cream' : 'bg-sand text-ink-700 hover:bg-sand-300'
       } ${className}`}
     >
@@ -188,7 +188,7 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-ink/15 sm:hidden" aria-hidden />
         <div className="mb-4 flex items-start justify-between gap-4">
           <h2 className="text-lg font-bold tracking-tight text-ink">{title}</h2>
-          <button type="button" onClick={onClose} className="press -m-2 grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-500 hover:bg-ink/5" aria-label="Fermer">
+          <button type="button" onClick={onClose} className="press -m-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-500 hover:bg-ink/5" aria-label="Fermer">
             <X className="h-5 w-5" />
           </button>
         </div>

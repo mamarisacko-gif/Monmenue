@@ -1,16 +1,29 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProviders, useApp } from './state/AppProvider';
 import { AppShell, MoreMenu } from './components/AppShell';
 import Landing from './pages/Landing';
 import Dashboard from './pages/Dashboard';
+import { PageErrorBoundary } from './components/PageErrorBoundary';
 
 const Onboarding = lazy(() => import('./pages/Onboarding'));
-const Menus = lazy(() => import('./pages/Menus'));
-const Recipes = lazy(() => import('./pages/Recipes'));
-const RecipeDetail = lazy(() => import('./pages/RecipeDetail'));
+const loadMenus = () => import('./pages/Menus');
+const Menus = lazy(loadMenus);
+const loadRecipes = () => import('./pages/Recipes');
+const Recipes = lazy(loadRecipes);
+const loadRecipeDetail = () => import('./pages/RecipeDetail');
+const RecipeDetail = lazy(loadRecipeDetail);
 const Pantry = lazy(() => import('./pages/Pantry'));
-const Shopping = lazy(() => import('./pages/Shopping'));
+const loadShopping = () => import('./pages/Shopping');
+const Shopping = lazy(loadShopping);
+
+/**
+ * Hors connexion, une page dont le code n'a jamais été téléchargé ne peut pas s'ouvrir. Quand le service worker
+ * est actif, on télécharge donc en arrière-plan le code des rubriques du quotidien (environ 15 Ko compressés).
+ */
+export function prefetchDailyPages() {
+  void Promise.all([loadMenus(), loadRecipes(), loadRecipeDetail(), loadShopping()]).catch(() => undefined);
+}
 const Health = lazy(() => import('./pages/Health'));
 const HealthArticlePage = lazy(() => import('./pages/Health').then((m) => ({ default: m.HealthArticlePage })));
 const Shop = lazy(() => import('./pages/Shop'));
@@ -23,6 +36,7 @@ const Login = lazy(() => import('./pages/Auth').then((m) => ({ default: m.Login 
 const Signup = lazy(() => import('./pages/Auth').then((m) => ({ default: m.Signup })));
 const PasswordReset = lazy(() => import('./pages/Auth').then((m) => ({ default: m.PasswordReset })));
 const Legal = lazy(() => import('./pages/Legal'));
+const Contact = lazy(() => import('./pages/Contact'));
 const PrintMenu = lazy(() => import('./pages/PrintMenu'));
 const Admin = lazy(() => import('./pages/admin/Admin'));
 const NotFound = lazy(() => import('./pages/NotFound'));
@@ -44,8 +58,9 @@ function NeedsOnboarding({ children }: { children: ReactNode }) {
 
 export default function App() {
   return (
-    <HashRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
       <AppProviders>
+        <PageErrorBoundary>
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<Landing />} />
@@ -54,6 +69,7 @@ export default function App() {
             <Route path="/inscription" element={<Signup />} />
             <Route path="/mot-de-passe" element={<PasswordReset />} />
             <Route path="/legal/:page" element={<Legal />} />
+            <Route path="/contact" element={<Contact />} />
             <Route path="/imprimer/menu" element={<PrintMenu />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="/paiement/retour" element={<AppShell />}>
@@ -80,7 +96,8 @@ export default function App() {
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
+        </PageErrorBoundary>
       </AppProviders>
-    </HashRouter>
+    </BrowserRouter>
   );
 }

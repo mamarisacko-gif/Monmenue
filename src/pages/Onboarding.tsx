@@ -7,6 +7,7 @@ import { useApp, useContent } from '../state/AppProvider';
 import { generatePlan } from '../lib/generator';
 import { newSeed, todayISO } from '../lib/util';
 import type { HouseholdPreferences } from '../lib/types';
+import { useSeo } from '../lib/seo';
 
 const STEPS = [
   { title: 'Où vivez-vous ?', subtitle: 'Pour afficher la bonne devise et les offres de votre région.', sections: ['location'] as const },
@@ -17,6 +18,7 @@ const STEPS = [
 ];
 
 export default function Onboarding() {
+  useSeo({ title: 'Composer mon menu', description: 'Quelques questions sur votre foyer, vos goûts et votre budget pour préparer votre première semaine de repas.', noindex: true });
   const app = useApp();
   const { published } = useContent();
   const nav = useNavigate();
@@ -39,7 +41,7 @@ export default function Onboarding() {
   return (
     <div className="min-h-dvh bg-cream">
       <header className="mx-auto flex max-w-2xl items-center justify-between px-5 pb-3 pt-[calc(1rem+env(safe-area-inset-top,0px))]">
-        <Link to="/"><Logo /></Link>
+        <Link to="/" aria-label="MonMenu, accueil" className="inline-flex min-h-11 items-center"><Logo /></Link>
         <button type="button" onClick={finish} className="press -mr-3 h-11 rounded-full px-3 text-sm font-semibold text-ink-500 hover:text-ink">Passer et voir mon menu</button>
       </header>
       <main className="mx-auto max-w-2xl px-5 pb-[calc(4rem+env(safe-area-inset-bottom,0px))]">

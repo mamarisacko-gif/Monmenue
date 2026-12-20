@@ -14,7 +14,33 @@ import { recipeCost } from '../lib/prices';
 import { formatMoney } from '../lib/money';
 import { setMeal } from '../lib/generator';
 import { shareText } from '../lib/share';
-import type { MealSlot } from '../lib/types';
+import type { MealSlot, Recipe } from '../lib/types';
+import { isoDuration, toAbsolute, useSeo } from '../lib/seo';
+
+/** Données structurées Recipe : uniquement ce que la page affiche (ingrédients et étapes seulement s'ils sont visibles). */
+function recipeJsonLd(r: Recipe, showFull: boolean) {
+  const photo = photoSources(r);
+  const ld: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Recipe',
+    name: r.name,
+    description: r.description,
+    recipeCuisine: r.country,
+    recipeCategory: CATEGORY_LABEL[r.category],
+    recipeYield: `${r.servings} personnes`,
+    prepTime: isoDuration(r.prepMinutes),
+    cookTime: isoDuration(r.cookMinutes),
+    totalTime: isoDuration(totalMinutes(r)),
+    inLanguage: 'fr',
+    author: { '@type': 'Organization', name: 'MonMenu' },
+  };
+  if (photo) ld.image = [toAbsolute(photo.src)];
+  if (showFull) {
+    ld.recipeIngredient = r.ingredients.map((i) => `${scaleForDisplay(i.quantity, i.unit, 1)} ${INGREDIENT_MAP[i.ingredientId]?.name ?? i.ingredientId}`.trim());
+    ld.recipeInstructions = r.steps.map((text) => ({ '@type': 'HowToStep', text }));
+  }
+  return ld;
+}
 
 const COST_LABEL = ['Économique', 'Moyen', 'Plus coûteux'];
 
@@ -28,6 +54,11 @@ export default function RecipeDetail() {
   const [servings, setServings] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [done, setDone] = useState<Set<number>>(new Set());
+  const visible = Boolean(r && app.accessibleIds.has(r.id) && r.steps.length > 0);
+  const photo = r ? photoSources(r) : null;
+  useSeo(r
+    ? { title: `${r.name} (${r.country})`, description: r.description, image: photo?.src, imageAlt: `${r.name}, plat servi`, type: 'article', jsonLd: recipeJsonLd(r, visible) }
+    : { title: 'Recette', description: 'Recette MonMenu.', noindex: Boolean(ready) });
 
   if (!ready) return <div className="mx-auto aspect-[4/3] max-w-5xl rounded-photo bg-sand" role="status" aria-label="Chargement de la recette" />;
   if (!r) return <EmptyState title="Recette introuvable" action={<Link to="/app/recettes" className={btn('primary')}>Parcourir les recettes</Link>}>Ce lien ne correspond à aucune recette du catalogue. Elle a peut-être été retirée.</EmptyState>;

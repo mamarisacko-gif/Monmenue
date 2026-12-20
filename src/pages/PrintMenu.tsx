@@ -10,9 +10,11 @@ import { ingredientsToOmit, totalMinutes } from '../lib/recipeUtils';
 import { formatQuantity, scaleForDisplay } from '../lib/units';
 import { groupByShelf } from '../lib/shopping';
 import type { MealSlot } from '../lib/types';
+import { useSeo } from '../lib/seo';
 
 /** Vue imprimable du menu (impression ou « Enregistrer au format PDF » du navigateur). */
 export default function PrintMenu() {
+  useSeo({ title: 'Menu à imprimer', description: 'Version imprimable de votre menu de la semaine.', noindex: true });
   const app = useApp();
   const { recipeMap } = useContent();
   const nav = useNavigate();
@@ -52,7 +54,8 @@ export default function PrintMenu() {
           <Logo />
         </header>
 
-        <table className="w-full border-collapse text-sm">
+        <div className="overflow-x-auto print:overflow-visible" tabIndex={0} role="region" aria-label="Tableau du menu, faire défiler horizontalement sur petit écran">
+        <table className="w-full min-w-[34rem] border-collapse text-sm print:min-w-0">
           <thead>
             <tr className="bg-olive-50 text-left">
               <th className="border border-ink/10 p-2">Jour</th>
@@ -71,6 +74,7 @@ export default function PrintMenu() {
             ))}
           </tbody>
         </table>
+        </div>
 
         {withList && app.shoppingList && (
           <section className="mt-10 break-before-page">

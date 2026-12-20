@@ -5,6 +5,7 @@ import { HEALTH_SECTIONS } from '../data/reference';
 import { Badge, Card, EmptyState, Notice, PageHeader, btn } from '../components/ui';
 import type { HealthArticle, HealthSection } from '../lib/types';
 import { HEALTH_STATUS_LABEL } from '../lib/permissions';
+import { useSeo } from '../lib/seo';
 
 const ICONS: Record<HealthSection, typeof HeartPulse> = { diabete: Activity, hypertension: HeartPulse, equilibre: Scale, hygiene_de_vie: Leaf };
 const KIND_LABEL = { article: 'Article', video: 'Vidéo', recette_revisitee: 'Recette revisitée' };
@@ -20,6 +21,7 @@ export function HealthDisclaimer() {
 }
 
 export default function Health() {
+  useSeo({ title: 'Santé et alimentation', description: 'Informations générales et éducatives sur l’alimentation, en cours de validation éditoriale et professionnelle.', noindex: true });
   const { health } = useContent();
   const published = health.filter((a) => a.status === 'published');
   return (
@@ -80,6 +82,8 @@ export function HealthArticlePage() {
   const { id } = useParams();
   const { health, ready } = useContent();
   const a = health.find((x) => x.id === id && x.status === 'published');
+  // Contenus santé non indexés tant que la validation éditoriale et professionnelle n'est pas terminée.
+  useSeo({ title: a?.title ?? 'Santé et alimentation', description: a?.summary ?? 'Informations générales et éducatives sur l’alimentation.', noindex: true, type: 'article' });
   if (!ready) return null;
   if (!a) return <EmptyState title="Contenu indisponible" action={<Link to="/app/sante" className={btn('primary')}>Voir les contenus publiés</Link>}>Ce contenu n’existe pas, ou il n’a pas encore été validé par un relecteur santé.</EmptyState>;
   return <ArticleView a={a} />;

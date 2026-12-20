@@ -13,7 +13,7 @@ export default {
       },
       fontFamily: { sans: ['"Plus Jakarta Sans Variable"', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'] },
       fontSize: {
-        display: ['clamp(2.6rem, 6.4vw, 5.2rem)', { lineHeight: '1.02', letterSpacing: '-0.035em', fontWeight: '800' }],
+        display: ['clamp(2.15rem, 1.2rem + 4.8vw, 5.2rem)', { lineHeight: '1.02', letterSpacing: '-0.035em', fontWeight: '800' }],
         title: ['clamp(1.7rem, 3.4vw, 2.6rem)', { lineHeight: '1.08', letterSpacing: '-0.025em', fontWeight: '800' }],
       },
       borderRadius: { photo: '1.75rem', panel: '1.25rem', field: '0.875rem' },

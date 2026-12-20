@@ -44,7 +44,7 @@ courses, favoris, administration en rôle simulé), les données restent dans le
    insert into public.user_roles (user_id, role)
    select id, 'admin' from auth.users where email = '<adresse du fondateur>';
    ```
-4. Dans Authentication → URL Configuration, ajoutez l’URL du site dans *Redirect URLs* (confirmation d’inscription et réinitialisation du mot de passe).
+4. Dans Authentication → URL Configuration : *Site URL* = `https://mamarisacko-gif.github.io/Monmenue/` et, dans *Redirect URLs*, `https://mamarisacko-gif.github.io/Monmenue/**` (confirmation d’inscription et réinitialisation du mot de passe). Remplacez par votre domaine le jour venu.
 
 ### 2. Variables du frontend (`.env.local`, voir `.env.example`)
 
@@ -52,7 +52,9 @@ courses, favoris, administration en rôle simulé), les données restent dans le
 |---|---|
 | `VITE_SUPABASE_URL` | URL du projet |
 | `VITE_SUPABASE_ANON_KEY` | Clé publique *anon* (jamais la clé `service_role`) |
-| `VITE_SUPPORT_EMAIL` | Adresse de contact affichée dans le site |
+| `VITE_BASE_PATH` | Chemin de publication : `/Monmenue/` sur GitHub Pages, `/` sur un domaine à vous |
+| `VITE_SITE_URL` | Adresse publique, sans barre finale (adresses canoniques, sitemap, Open Graph) |
+| `VITE_SUPPORT_EMAIL`, `VITE_CONTACT_WHATSAPP`, `VITE_CONTACT_CITY`, `VITE_CONTACT_COUNTRY`, `VITE_CONTACT_RESPONSE_TIME` | Coordonnées affichées par défaut ; Administration → Contact et messages les remplace sans reconstruire le site. Un canal vide n’est pas affiché. |
 
 ### 3. Edge Functions et paiement
 
@@ -81,8 +83,19 @@ Testez d’abord en mode bac à sable chez chaque prestataire. Avant l’ouvertu
 
 ### 4. Hébergement
 
-`npm run build` produit un site statique (`dist/`) avec routage par hash : il se déploie tel quel sur n’importe quel hébergeur statique
-(Netlify, Vercel, Cloudflare Pages, Supabase Storage…). Le service worker (`public/sw.js`) n’est actif qu’en HTTPS.
+`npm run build` produit un site statique (`dist/`) avec des adresses propres (`/app/recettes/mafe`, sans `#`) :
+
+1. `vite build` construit l’application ;
+2. `scripts/prerender.mjs` ouvre chaque page publique dans Chromium (accueil, catalogue, chaque recette, guides, offres, contact, pages légales)
+   et enregistre son HTML final, avec titre, description, adresse canonique, Open Graph et données structurées ;
+   il écrit aussi `sitemap.xml`, `robots.txt` et `404.html` (copie de l’application, servie pour les pages personnelles).
+
+Le pré-rendu demande Playwright (`npx playwright install chromium`) ; `npm run build:app` construit sans pré-rendu.
+Les anciens liens en `#/…` sont redirigés automatiquement. Le service worker (`public/sw.js`) n’est actif qu’en HTTPS.
+
+**Passer à un domaine à vous** (par exemple `monmenu.ml`) : définir `VITE_BASE_PATH=/` et `VITE_SITE_URL=https://monmenu.ml`
+dans le workflow, configurer le domaine dans GitHub Pages, puis mettre à jour *Site URL* et *Redirect URLs* dans Supabase
+et `PUBLIC_SITE_URL` / `ALLOWED_ORIGINS` des Edge Functions. Aucun autre changement de code.
 
 ## Ce qui reste à configurer ou à produire
 
