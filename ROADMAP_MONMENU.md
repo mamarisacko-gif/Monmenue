@@ -16,7 +16,7 @@ Aucun paiement réel et aucune publication majeure sans son accord.
 - [ ] **À fournir par le fondateur :** numéro WhatsApp, e-mail de contact et délai de réponse
 - [ ] **À régler dans Supabase :** Site URL et Redirect URLs (voir README)
 
-## Phase 2 : produit principal (livrée le 20 décembre 2026, en attente de validation)
+## Phase 2 : produit principal (livrée et fusionnée le 20 décembre 2026)
 
 - [x] Onboarding en 5 étapes : barre de progression, « Pourquoi cette question ? », « Passer cette question », essai sans compte.
   Pays, langue, devise, foyer (adultes et enfants facultatifs), repas à prévoir, durée du menu, cuisines, temps, niveau,
@@ -34,17 +34,41 @@ Aucun paiement réel et aucune publication majeure sans son accord.
 - [x] Comptes : renvoi du lien de confirmation, proposition (jamais automatique) de garder les données de l'appareil à la première connexion,
   export incluant frigo et notes.
 - [ ] **À rédiger par l'équipe éditoriale :** histoire de chaque plat, conseils de conservation spécifiques, validation des 60 recettes.
-- [ ] **Migration base de données `phase2`** : à appliquer au moment de la fusion (elle change les rayons ; l'ancienne version du site ne les accepterait plus).
+- [x] Migration base de données `phase2` appliquée au moment de la fusion.
 - [ ] Données de saison : absentes, donc non utilisées par le moteur.
 - [ ] Protection contre les mots de passe divulgués : réglage Supabase (offre payante).
 
-## Phase 3 : commercialisation (accord du fondateur obligatoire avant tout paiement réel)
+## Phase 3 : commercialisation (code livré le 21 décembre 2026, en attente de validation ; aucun paiement réel activé)
 
-- Guides PDF : fichiers définitifs, extraits.
-- Abonnements : prix Europe, fin de l'aperçu « tout débloqué ».
-- Paiement : comptes CinetPay et/ou Stripe, tests en bac à sable de bout en bout, puis activation.
-- Téléchargement sécurisé après paiement confirmé par le serveur.
-- Administration : suivi des paiements et des messages.
+Fait :
+- [x] Fiches guides commerciales : couverture, bénéfice principal, contenu détaillé, nombre de pages (vide tant que le PDF n'existe pas),
+  public visé, aperçu gratuit, prix, FAQ, bouton d'achat, assistance. Textes modifiables dans Administration → Guides PDF.
+- [x] Choix du moyen de paiement à l'achat : prestataires configurés (badge « Mode test : aucun argent réel » en bac à sable),
+  paiement manuel (Mobile Money vers le compte de l'entreprise, référence de commande, validation par un administrateur), code promo.
+- [x] Une seule fonction SQL fait passer une commande à « payée » (`fulfill_order`) : verrou de ligne, contrôle montant et devise,
+  idempotence, numéro de reçu, double achat d'un guide signalé pour remboursement, abonnement de 30 jours cumulable.
+- [x] Webhooks : signature Stripe (fenêtre de 5 minutes, rotation de secret), contrôle CinetPay par son API ; journal des événements reçus.
+- [x] « Abonnement et achats » : historique, statuts clairs, reçu imprimable, téléchargement du PDF, rappel 5 jours avant la fin.
+  Pas de prélèvement automatique : le client ajoute 30 jours quand il le souhaite.
+- [x] Remboursements et annulations enregistrés (le remboursement lui-même se fait chez le prestataire) ; l'accès acheté est retiré.
+- [x] Version pilote : interrupteur « Premium débloqué pour tous », ou accès testeur nominatif de 1 à 90 jours.
+- [x] Rôles : super-administrateur, administrateur, éditeur culinaire, relecteur santé, assistance client (lecture des commandes,
+  réponse aux messages). Seul un super-administrateur nomme un administrateur ; le dernier super-administrateur ne peut être retiré.
+- [x] Journal des actions d'administration (rôles, tarifs, guides, promotions, réglages, abonnements, paiements), non modifiable.
+- [x] Statistiques : guides vendus, abonnements payés, testeurs, conversion gratuit → payant, non-renouvellements, remboursements,
+  encaissements par devise, commandes à traiter, demandes d'assistance ouvertes.
+- [x] Tests : 15 tests des prestataires (signatures, rejeu, notifications), tests SQL (montant faux, paiement en double, rôles,
+  utilisateur non autorisé, assistance en lecture seule, journal), parcours mobile et ordinateur.
+
+À faire avec le fondateur :
+- [ ] Valider et appliquer les migrations `phase3_roles` et `phase3`, déployer les 4 Edge Functions (dont `payment-options`).
+- [ ] Créer son compte, puis lui donner le rôle super-administrateur.
+- [ ] Confirmer les prix FCFA, fixer les prix en euros (aucun prix n'est inventé ni converti).
+- [ ] Comptes CinetPay et/ou Stripe, clés **de test** saisies dans les secrets Supabase, essai complet en bac à sable, puis activation.
+- [ ] Paiement manuel : numéro de réception et consignes ; identité du vendeur pour les reçus.
+- [ ] PDF définitifs des guides. Le catalogue actuel ne suffit pas pour 30 jours européens (22 recettes européennes)
+  et aucune des 60 recettes n'est encore validée : pas de PDF brouillon produit.
+- [ ] CinetPay : vérification HMAC de l'en-tête `x-token` en plus du contrôle par API (format à confirmer avec leur documentation).
 
 ## Phase 4 : santé
 

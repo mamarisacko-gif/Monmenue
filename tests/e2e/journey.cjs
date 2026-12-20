@@ -129,7 +129,7 @@ async function run(name, opts) {
 
   // 5 ter. Catalogue : explorer, suggestions, aucun résultat
   await p.goto(BASE + 'app/recettes');
-  assert(await p.getByRole('heading', { name: 'Explorer' }).isVisible(), 'tuiles « Explorer » affichées');
+  assert(await p.getByRole('heading', { name: 'Explorer' }).waitFor().then(() => true, () => false), 'tuiles « Explorer » affichées');
   await p.getByRole('searchbox', { name: 'Rechercher une recette' }).fill('sene');
   assert(await p.getByRole('button', { name: 'Cuisine sénégalaise' }).isVisible(), 'suggestion de cuisine pendant la saisie');
   await p.getByRole('searchbox', { name: 'Rechercher une recette' }).fill('zzzzqx');

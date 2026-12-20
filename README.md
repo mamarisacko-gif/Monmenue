@@ -39,11 +39,12 @@ courses, favoris, administration en rôle simulé), les données restent dans le
    supabase db push                      # supabase/migrations/
    psql "$DATABASE_URL" -f supabase/seed.sql
    ```
-3. Donnez le rôle administrateur au premier compte (après son inscription) :
+3. Donnez le rôle super-administrateur au premier compte (après son inscription) :
    ```sql
    insert into public.user_roles (user_id, role)
-   select id, 'admin' from auth.users where email = '<adresse du fondateur>';
+   select id, 'super_admin' from auth.users where email = '<adresse du fondateur>';
    ```
+   Les autres rôles (administrateur, éditeur culinaire, relecteur santé, assistance client) se donnent ensuite dans Administration → Utilisateurs.
 4. Dans Authentication → URL Configuration : *Site URL* = `https://mamarisacko-gif.github.io/Monmenue/` et, dans *Redirect URLs*, `https://mamarisacko-gif.github.io/Monmenue/**` (confirmation d’inscription et réinitialisation du mot de passe). Remplacez par votre domaine le jour venu.
 
 ### 2. Variables du frontend (`.env.local`, voir `.env.example`)
@@ -62,24 +63,33 @@ courses, favoris, administration en rôle simulé), les données restent dans le
 supabase functions deploy create-checkout
 supabase functions deploy payment-webhook --no-verify-jwt
 supabase functions deploy guide-download
+supabase functions deploy payment-options
 supabase secrets set PUBLIC_SITE_URL=https://votre-domaine ALLOWED_ORIGINS=https://votre-domaine PAYMENT_PROVIDERS=cinetpay,stripe
-# CinetPay (FCFA, Mobile Money)
-supabase secrets set CINETPAY_API_KEY=... CINETPAY_SITE_ID=...
-# Stripe (euro, carte)
+# CinetPay (FCFA, Mobile Money) — CINETPAY_MODE=test tant que l'essai en bac à sable n'est pas validé
+supabase secrets set CINETPAY_API_KEY=... CINETPAY_SITE_ID=... CINETPAY_MODE=test
+# Stripe (euro, carte) — une clé sk_test_ affiche « Mode test » aux clients
 supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=...
 ```
 
+Les clés se saisissent uniquement dans les secrets Supabase (tableau de bord ou commande ci-dessus), jamais dans le site, le dépôt ou une conversation.
+Administration → Paiements affiche pour chaque prestataire « Non configuré », « Mode test » ou « Paiements réels ».
+
+**Paiement manuel** (par exemple Orange Money vers le compte de l'entreprise) : à activer dans Administration → Paiements, avec les consignes
+affichées au client. Le client indique la référence de sa transaction ; un administrateur valide la commande après avoir vu l'argent arriver
+(note obligatoire, action journalisée).
+
 URL de notification à déclarer chez le prestataire : `https://<projet>.supabase.co/functions/v1/payment-webhook?provider=cinetpay`
-(ou `provider=stripe`, événement `checkout.session.completed`).
+(ou `provider=stripe`, événements `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed` et `checkout.session.expired`).
 
 Garanties :
 - le prix est relu **côté serveur** (table `plan_offers` / `guides`, codes promo) : le navigateur n’envoie jamais de montant ;
-- une commande ne passe à « payée » qu’après vérification auprès du prestataire (API de contrôle CinetPay, signature HMAC Stripe), avec contrôle du montant et de la devise, et de façon idempotente ;
+- une commande ne passe à « payée » qu’après vérification auprès du prestataire (API de contrôle CinetPay, signature HMAC Stripe) ou validation manuelle par un administrateur, toujours par la fonction SQL `fulfill_order` : contrôle du montant et de la devise, idempotence, reçu numéroté, second paiement d’un même guide signalé pour remboursement ;
 - le PDF d’un guide est dans un bucket **privé** ; `guide-download` émet un lien signé de 2 minutes uniquement si une commande payée existe (ou si le guide est inclus dans l’abonnement Famille actif) ;
 - sans prestataire configuré, `create-checkout` répond « paiement non configuré » : **aucun paiement n’est simulé**.
 
-Testez d’abord en mode bac à sable chez chaque prestataire. Avant l’ouverture commerciale, désactivez
-« Aperçu : toutes les fonctionnalités débloquées » dans Administration → Abonnements.
+Testez d’abord en mode bac à sable chez chaque prestataire (achat, paiement refusé, paiement en double, remboursement).
+Avant l’ouverture commerciale, désactivez « Version pilote » dans Administration → Abonnements.
 
 ### 4. Hébergement
 

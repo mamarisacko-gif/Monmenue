@@ -349,5 +349,171 @@ do $$ begin
 end $$;
 reset role;
 
+-- ═══════════════════ Phase 3 : commercialisation ═══════════════════
+reset role;
+select pg_temp.act(null);
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000f1', 'super@test.local', '{}'),
+  ('00000000-0000-0000-0000-0000000000f2', 'support@test.local', '{}'),
+  ('00000000-0000-0000-0000-0000000000f3', 'dave@test.local', '{"country":"ML"}');
+insert into public.user_roles (user_id, role) values ('00000000-0000-0000-0000-0000000000f1', 'super_admin');
+
+-- Rôles : un administrateur ne nomme pas d'administrateur ; le super-administrateur oui ; l'administrateur gère l'assistance.
+select pg_temp.act('00000000-0000-0000-0000-0000000000ad');
+set role authenticated;
+do $$ begin
+  begin
+    insert into public.user_roles (user_id, role) values ('00000000-0000-0000-0000-0000000000f2', 'admin');
+    raise exception 'ÉCHEC : un administrateur a nommé un administrateur';
+  exception when insufficient_privilege then null; end;
+  insert into public.user_roles (user_id, role) values ('00000000-0000-0000-0000-0000000000f2', 'support');
+  assert public.has_role('admin'), 'administrateur non reconnu';
+end $$;
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000f1');
+set role authenticated;
+do $$ begin
+  assert public.has_role('admin'), 'le super-administrateur doit avoir les droits administrateur';
+  begin
+    delete from public.user_roles where user_id = '00000000-0000-0000-0000-0000000000f1' and role = 'super_admin';
+    raise exception 'ÉCHEC : dernier super-administrateur retiré';
+  exception when raise_exception then null; end;
+  assert (select count(*) from public.admin_audit_log where target_table = 'user_roles' and action = 'insert') >= 1, 'nomination non journalisée';
+end $$;
+reset role;
+
+-- Paiement : seul le serveur exécute une commande ; montant contrôlé ; idempotence ; reçu numéroté.
+insert into public.orders (id, user_id, user_email, kind, product_id, amount, currency, provider, status) values
+  ('30000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000f3', 'dave@test.local', 'guide', 'menus-africains-30j', 2500, 'XOF', 'cinetpay', 'pending'),
+  ('30000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000f3', 'dave@test.local', 'guide', 'menus-africains-30j', 2500, 'XOF', 'cinetpay', 'cancelled'),
+  ('30000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000f3', 'dave@test.local', 'subscription', 'premium', 1500, 'XOF', 'cinetpay', 'pending'),
+  ('30000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000f3', 'dave@test.local', 'subscription', 'premium', 1500, 'XOF', 'cinetpay', 'pending'),
+  ('30000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000f3', 'dave@test.local', 'subscription', 'family', 3000, 'XOF', 'manual', 'pending');
+select pg_temp.act('00000000-0000-0000-0000-0000000000f3');
+set role authenticated;
+do $$ begin
+  begin
+    perform public.fulfill_order('30000000-0000-0000-0000-000000000001', 2500, 'XOF', 'x');
+    raise exception 'ÉCHEC : un client a exécuté une commande';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.admin_confirm_manual_order('30000000-0000-0000-0000-000000000005', 'auto-validation');
+    raise exception 'ÉCHEC : un client a validé son paiement manuel';
+  exception when insufficient_privilege then null; end;
+  perform public.set_order_customer_reference('30000000-0000-0000-0000-000000000005', 'OM-123456');
+  begin
+    perform public.set_order_customer_reference('30000000-0000-0000-0000-000000000001', 'OM-999999');
+    raise exception 'ÉCHEC : référence client sur une commande non manuelle';
+  exception when no_data_found then null; end;
+  assert (select count(*) from public.order_events) = 0, 'journal des transactions lisible par un client';
+  assert (select count(*) from public.orders) = 5, 'le client doit voir ses commandes';
+end $$;
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  assert (select count(*) from public.orders where user_id = '00000000-0000-0000-0000-0000000000f3') = 0, 'commandes d’un autre lisibles';
+  begin
+    perform public.set_order_customer_reference('30000000-0000-0000-0000-000000000005', 'OM-000000');
+    raise exception 'ÉCHEC : référence posée sur la commande d’un autre';
+  exception when no_data_found then null; end;
+end $$;
+reset role;
+select pg_temp.act(null);
+set role service_role;
+do $$ begin
+  assert public.fulfill_order('30000000-0000-0000-0000-000000000001', 100, 'XOF', 'x') = 'mismatch', 'montant incohérent accepté';
+  assert (select status from public.orders where id = '30000000-0000-0000-0000-000000000001') = 'pending', 'commande payée malgré un montant faux';
+  assert public.fulfill_order('30000000-0000-0000-0000-000000000001', 2500, 'EUR', 'x') = 'mismatch', 'devise incohérente acceptée';
+  assert public.fulfill_order('30000000-0000-0000-0000-000000000001', 2500, 'XOF', 'cp-1') = 'paid', 'paiement valide refusé';
+  assert public.fulfill_order('30000000-0000-0000-0000-000000000001', 2500, 'XOF', 'cp-1') = 'already_paid', 'double exécution';
+  assert (select receipt_number from public.orders where id = '30000000-0000-0000-0000-000000000001') is not null, 'reçu non numéroté';
+  -- Paiement arrivé sur une commande annulée : honoré, et signalé comme doublon du même guide.
+  assert public.fulfill_order('30000000-0000-0000-0000-000000000002', 2500, 'XOF', 'cp-2') = 'paid', 'paiement tardif refusé';
+  assert (select review_reason from public.orders where id = '30000000-0000-0000-0000-000000000002') = 'duplicate', 'double achat non signalé';
+  -- Deux mois d'abonnement : la seconde période s'ajoute à la première.
+  assert public.fulfill_order('30000000-0000-0000-0000-000000000003', 1500, 'XOF', 'cp-3') = 'paid', 'abonnement 1';
+  assert public.fulfill_order('30000000-0000-0000-0000-000000000004', 1500, 'XOF', 'cp-4') = 'paid', 'abonnement 2';
+  assert (select max(current_period_end) from public.subscriptions where user_id = '00000000-0000-0000-0000-0000000000f3')
+    between now() + interval '59 days' and now() + interval '61 days', 'renouvellement non cumulé';
+  assert public.current_tier('00000000-0000-0000-0000-0000000000f3') = 'premium', 'abonnement non actif';
+  assert public.fulfill_order('00000000-0000-0000-0000-000000000099', 1, 'XOF', null) = 'unknown', 'commande inconnue';
+  assert (select count(*) from public.order_events where order_id = '30000000-0000-0000-0000-000000000001') >= 3, 'journal des transactions incomplet';
+  assert (select count(*) from public.admin_audit_log where actor is null) = 0, 'action système journalisée comme action d’administration';
+end $$;
+reset role;
+
+-- Assistance : lecture des commandes et messages ; aucune validation, aucun tarif, aucun journal d'administration.
+select pg_temp.act('00000000-0000-0000-0000-0000000000f2');
+set role authenticated;
+do $$ begin
+  assert (select count(*) from public.orders where user_id = '00000000-0000-0000-0000-0000000000f3') = 5, 'l’assistance doit lire les commandes';
+  assert (select count(*) from public.order_events) > 0, 'l’assistance doit lire le journal des transactions';
+  assert (select count(*) from public.admin_audit_log) = 0, 'journal d’administration lisible par l’assistance';
+  assert (select count(*) from public.payment_events) = 0, 'notifications brutes lisibles par l’assistance';
+  assert (select count(*) from public.admin_list_users()) >= 1, 'liste des comptes refusée à l’assistance';
+  begin
+    perform public.admin_confirm_manual_order('30000000-0000-0000-0000-000000000005', 'vérifié');
+    raise exception 'ÉCHEC : l’assistance a validé un paiement';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.admin_grant_pilot('00000000-0000-0000-0000-0000000000f3', 'family', 30, 'x');
+    raise exception 'ÉCHEC : l’assistance a donné un accès testeur';
+  exception when insufficient_privilege then null; end;
+  update public.plan_offers set price_fcfa = 1 where id = 'premium';
+  assert (public.admin_stats() ->> 'orders_paid') is null, 'chiffres de vente visibles par l’assistance';
+end $$;
+reset role;
+do $$ begin
+  assert (select price_fcfa from public.plan_offers where id = 'premium') <> 1, 'tarif modifié par l’assistance';
+end $$;
+
+-- Administrateur : validation manuelle, remboursement, accès testeur, journal.
+select pg_temp.act('00000000-0000-0000-0000-0000000000ad');
+set role authenticated;
+do $$
+declare v_sub uuid;
+begin
+  begin
+    perform public.admin_confirm_manual_order('30000000-0000-0000-0000-000000000005', '');
+    raise exception 'ÉCHEC : validation sans référence';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.admin_confirm_manual_order('30000000-0000-0000-0000-000000000001', 'OM vérifié');
+    raise exception 'ÉCHEC : validation manuelle d’un paiement par prestataire';
+  exception when invalid_parameter_value then null; end;
+  assert public.admin_confirm_manual_order('30000000-0000-0000-0000-000000000005', 'OM-123456 vérifié sur le compte') = 'paid', 'validation manuelle refusée';
+  assert (select tier from public.subscriptions where user_id = '00000000-0000-0000-0000-0000000000f3' and status = 'active' and current_period_end > now() order by case tier when 'family' then 0 else 1 end limit 1) = 'family', 'abonnement Famille non activé';
+  begin
+    perform public.admin_refund_order('30000000-0000-0000-0000-000000000005', 99999, 'erreur');
+    raise exception 'ÉCHEC : remboursement supérieur au montant payé';
+  exception when invalid_parameter_value then null; end;
+  perform public.admin_refund_order('30000000-0000-0000-0000-000000000005', 3000, 'Client non satisfait');
+  assert (select status from public.orders where id = '30000000-0000-0000-0000-000000000005') = 'refunded', 'remboursement non enregistré';
+  assert (select tier from public.subscriptions where user_id = '00000000-0000-0000-0000-0000000000f3' and status = 'active' and current_period_end > now() order by case tier when 'family' then 0 else 1 end limit 1) = 'premium', 'accès Famille conservé après remboursement';
+  begin
+    perform public.admin_refund_order('30000000-0000-0000-0000-000000000005', 3000, 'deux fois');
+    raise exception 'ÉCHEC : double remboursement';
+  exception when invalid_parameter_value then null; end;
+  v_sub := public.admin_grant_pilot('00000000-0000-0000-0000-00000000000b', 'premium', 14, 'Testeur Bamako');
+  assert (select provider from public.subscriptions where id = v_sub) = 'pilot', 'accès testeur non créé';
+  perform public.admin_end_subscription(v_sub);
+  begin
+    perform public.admin_grant_pilot('00000000-0000-0000-0000-00000000000b', 'premium', 365, 'trop long');
+    raise exception 'ÉCHEC : accès testeur d’un an';
+  exception when invalid_parameter_value then null; end;
+  update public.plan_offers set price_fcfa = 1600 where id = 'premium';
+  assert (select count(*) from public.admin_audit_log where target_table = 'plan_offers'
+            and details ? 'price_fcfa') = 1, 'changement de tarif non journalisé';
+  assert (select count(*) from public.admin_audit_log where action in ('confirm_manual_payment', 'refund')) = 2, 'actions de paiement non journalisées';
+  assert (public.admin_stats() ->> 'guides_sold')::int >= 2, 'statistique des guides vendus';
+  assert (public.admin_stats() ->> 'refunds')::int >= 1, 'statistique des remboursements';
+  begin
+    delete from public.admin_audit_log;
+    raise exception 'ÉCHEC : journal effaçable';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
 \o
 select 'Tous les tests SQL/RLS sont passés' as resultat;

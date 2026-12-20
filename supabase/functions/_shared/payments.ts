@@ -38,12 +38,15 @@ export interface PaymentProvider {
   label: string;
   currencies: string[];
   isConfigured(): boolean;
+  /** « test » tant que des clés de bac à sable sont utilisées : aucun argent réel ne circule. */
+  mode(): 'test' | 'live';
   createCheckout(input: CheckoutInput): Promise<{ redirectUrl: string; providerRef: string | null }>;
   /** Vérifie l'authenticité de la notification et l'état réel du paiement auprès du prestataire. */
   verifyNotification(req: Request, rawBody: string): Promise<VerifiedPayment | null>;
 }
 
-const env = (k: string) => Deno.env.get(k) ?? '';
+// Lecture des variables d'environnement (Deno en production, simulé dans les tests unitaires).
+const env = (k: string): string => (globalThis as unknown as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env.get(k) ?? '';
 
 // ───────────────────────────── CinetPay (XOF / XAF, mobile money) ─────────────────────────────
 // Documentation : https://docs.cinetpay.com — l'état du paiement est confirmé par l'API « payment/check ».
@@ -52,6 +55,8 @@ export const cinetpay: PaymentProvider = {
   label: 'CinetPay (Mobile Money, cartes)',
   currencies: ['XOF', 'XAF'],
   isConfigured: () => Boolean(env('CINETPAY_API_KEY') && env('CINETPAY_SITE_ID')),
+  // CinetPay n'a pas de clés de test distinctes : le mode est déclaré par l'administrateur technique.
+  mode: () => (env('CINETPAY_MODE') === 'live' ? 'live' : 'test'),
   async createCheckout(input) {
     const res = await fetch('https://api-checkout.cinetpay.com/v2/payment', {
       method: 'POST',
@@ -104,6 +109,7 @@ export const stripe: PaymentProvider = {
   label: 'Stripe (cartes bancaires)',
   currencies: ['EUR'],
   isConfigured: () => Boolean(env('STRIPE_SECRET_KEY') && env('STRIPE_WEBHOOK_SECRET')),
+  mode: () => (env('STRIPE_SECRET_KEY').startsWith('sk_live_') ? 'live' : 'test'),
   async createCheckout(input) {
     const unit = ZERO_DECIMAL.has(input.currency) ? Math.round(input.amount) : Math.round(input.amount * 100);
     const form = new URLSearchParams({
@@ -128,15 +134,14 @@ export const stripe: PaymentProvider = {
     return { redirectUrl: data.url, providerRef: data.id };
   },
   async verifyNotification(req, rawBody) {
-    const header = req.headers.get('stripe-signature') ?? '';
-    const parts = Object.fromEntries(header.split(',').map((kv) => kv.split('=') as [string, string]));
-    if (!parts.t || !parts.v1) return null;
-    if (Math.abs(Date.now() / 1000 - Number(parts.t)) > 300) return null; // protection anti-rejeu
-    const expected = await hmacHex(env('STRIPE_WEBHOOK_SECRET'), `${parts.t}.${rawBody}`);
-    if (!timingSafeEqual(expected, parts.v1)) return null;
+    if (!(await verifyStripeSignature(req.headers.get('stripe-signature') ?? '', rawBody, env('STRIPE_WEBHOOK_SECRET')))) return null;
     const event = JSON.parse(rawBody);
+    const orderRef = event.data?.object?.metadata?.order_id ?? event.data?.object?.client_reference_id ?? '';
+    if (event.type === 'checkout.session.async_payment_failed' || event.type === 'checkout.session.expired') {
+      return { orderId: orderRef, eventId: event.id, status: 'failed', amount: NaN, currency: '', providerRef: null, raw: event };
+    }
     if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.async_payment_succeeded') {
-      return { orderId: event.data?.object?.metadata?.order_id ?? '', eventId: event.id, status: 'pending', amount: NaN, currency: '', providerRef: null, raw: event };
+      return { orderId: orderRef, eventId: event.id, status: 'pending', amount: NaN, currency: '', providerRef: null, raw: event };
     }
     const s = event.data.object;
     const cur = String(s.currency ?? '').toUpperCase();
@@ -154,23 +159,54 @@ export const stripe: PaymentProvider = {
 
 export const PROVIDERS: PaymentProvider[] = [cinetpay, stripe];
 
-/** Choisit le premier prestataire configuré qui accepte la devise. */
-export function providerFor(currency: string): PaymentProvider | null {
+/** Prestataires configurés qui acceptent la devise, dans l'ordre de préférence (PAYMENT_PROVIDERS). */
+export function providersFor(currency: string): PaymentProvider[] {
   const order = (env('PAYMENT_PROVIDERS') || 'cinetpay,stripe').split(',').map((s) => s.trim());
-  for (const id of order) {
-    const p = PROVIDERS.find((x) => x.id === id);
-    if (p && p.isConfigured() && p.currencies.includes(currency)) return p;
-  }
-  return null;
+  return order
+    .map((id) => PROVIDERS.find((x) => x.id === id))
+    .filter((p): p is PaymentProvider => Boolean(p && p.isConfigured() && p.currencies.includes(currency)));
 }
 
-async function hmacHex(secret: string, payload: string): Promise<string> {
+/** Premier prestataire configuré qui accepte la devise. */
+export function providerFor(currency: string): PaymentProvider | null {
+  return providersFor(currency)[0] ?? null;
+}
+
+/** Montant après code promotionnel : centimes pour l'euro, multiple de 5 pour le FCFA (exigence des opérateurs). */
+export function applyPercentOff(amount: number, percentOff: number, currency: string): number {
+  if (currency === 'EUR') return Math.round(amount * (100 - percentOff)) / 100;
+  return Math.round((amount * (100 - percentOff)) / 500) * 5;
+}
+
+/**
+ * Signature Stripe : en-tête « t=…,v1=…[,v1=…] ». Plusieurs v1 coexistent pendant un changement de secret.
+ * Fenêtre de 5 minutes contre le rejeu ; comparaison en temps constant.
+ */
+export async function verifyStripeSignature(header: string, rawBody: string, secret: string, now = Date.now()): Promise<boolean> {
+  if (!secret || !header) return false;
+  let t = '';
+  const sigs: string[] = [];
+  for (const part of header.split(',')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    const k = part.slice(0, i).trim();
+    const v = part.slice(i + 1).trim();
+    if (k === 't') t = v;
+    else if (k === 'v1') sigs.push(v);
+  }
+  if (!/^\d+$/.test(t) || sigs.length === 0) return false;
+  if (Math.abs(now / 1000 - Number(t)) > 300) return false;
+  const expected = await hmacHex(secret, `${t}.${rawBody}`);
+  return sigs.some((s) => timingSafeEqual(expected, s));
+}
+
+export async function hmacHex(secret: string, payload: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
   return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function timingSafeEqual(a: string, b: string): boolean {
+export function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let r = 0;
   for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);

@@ -235,6 +235,10 @@ interface AppValue extends UserState {
   currency: CurrencyCode | null;
   zone: 'fcfa' | 'europe' | 'other';
   tier: PlanTier;
+  /** Abonnement en cours : date de fin et origine (payé ou accès testeur offert). */
+  subscription: { tier: Exclude<PlanTier, 'free'>; until: string; pilot: boolean } | null;
+  /** Relit l'abonnement sur le serveur (après un paiement confirmé). */
+  refreshTier(): Promise<void>;
   previewUnlock: boolean;
   has(f: Feature): boolean;
   accessibleIds: Set<string>;
@@ -283,6 +287,7 @@ function UserProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
   const [state, setState] = useState<UserState>(loadState);
   const [tier, setTier] = useState<PlanTier>('free');
+  const [subscription, setSubscription] = useState<AppValue['subscription']>(null);
   const [syncStatus, setSyncStatus] = useState<AppValue['syncStatus']>(isSupabaseConfigured ? 'synced' : 'local');
   const [transferOffer, setTransferOffer] = useState(false);
   const dirty = useRef(new Set<Slice>());
@@ -291,6 +296,20 @@ function UserProvider({ children }: { children: ReactNode }) {
   stateRef.current = state;
 
   useEffect(() => { localStorage.setItem(STATE_KEY, JSON.stringify(state)); }, [state]);
+
+  // Offre en cours : la meilleure offre active, jusqu'à la fin la plus lointaine de ses périodes.
+  const loadTier = useCallback(async (userId: string) => {
+    if (!supabase) return;
+    const { data: subs } = await supabase.from('subscriptions').select('tier, current_period_end, provider')
+      .eq('user_id', userId).eq('status', 'active').gt('current_period_end', new Date().toISOString());
+    const best = subs?.some((x) => x.tier === 'family') ? 'family' : subs?.length ? 'premium' : null;
+    setTier(best ?? 'free');
+    if (!best) { setSubscription(null); return; }
+    const rows = subs!.filter((x) => x.tier === best);
+    const until = rows.map((x) => x.current_period_end as string).sort().at(-1)!;
+    setSubscription({ tier: best, until, pilot: rows.every((x) => x.provider === 'pilot') });
+  }, []);
+  useEffect(() => { if (!session) { setTier('free'); setSubscription(null); } }, [session]);
 
   const markDirty = (patch: Partial<UserState>) => {
     (Object.keys(patch) as (keyof UserState)[]).forEach((k) => {
@@ -314,9 +333,7 @@ function UserProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const remote = await sync.pullRemote(session.userId);
-        const { data: subs } = await supabase!.from('subscriptions').select('tier, current_period_end, status')
-          .eq('user_id', session.userId).eq('status', 'active').gt('current_period_end', new Date().toISOString());
-        setTier(subs?.some((s) => s.tier === 'family') ? 'family' : subs?.length ? 'premium' : 'free');
+        await loadTier(session.userId);
         const local = stateRef.current;
         if (remote.prefs?.onboarded || !hasLocalData(local)) {
           // Le serveur fait foi : on remplace les données locales.
@@ -439,6 +456,8 @@ function UserProvider({ children }: { children: ReactNode }) {
     currency: state.prefs.currency ?? country?.currency ?? null,
     zone: country?.zone ?? 'other',
     tier,
+    subscription,
+    refreshTier: async () => { if (session) await loadTier(session.userId); },
     previewUnlock,
     has,
     accessibleIds,

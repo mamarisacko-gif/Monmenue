@@ -10,14 +10,15 @@ Deno.serve(async (req) => {
   if (!user) return json(req, 401, { error: 'Connexion requise' });
 
   const { guideId } = await req.json().catch(() => ({}));
-  if (typeof guideId !== 'string') return json(req, 400, { error: 'Guide invalide' });
+  if (typeof guideId !== 'string' || guideId.length > 60) return json(req, 400, { error: 'Guide invalide' });
 
   const db = adminClient();
   const { data: guide } = await db.from('guides').select('storage_path, exclusive_family').eq('id', guideId).maybeSingle();
   if (!guide) return json(req, 404, { error: 'Guide introuvable' });
 
+  // Seule une commande au statut « payée » ouvre le téléchargement (une commande remboursée ne l'ouvre plus).
   const { data: paid } = await db.from('orders').select('id').eq('user_id', user.id).eq('kind', 'guide')
-    .eq('product_id', guideId).eq('status', 'paid').limit(1).maybeSingle();
+    .eq('product_id', guideId).eq('status', 'paid').order('paid_at', { ascending: true }).limit(1).maybeSingle();
   let allowed = Boolean(paid);
   if (!allowed && guide.exclusive_family) {
     const { data: tier } = await db.rpc('current_tier', { uid: user.id });
@@ -28,5 +29,8 @@ Deno.serve(async (req) => {
 
   const { data, error } = await db.storage.from('guides').createSignedUrl(guide.storage_path, 120, { download: true });
   if (error || !data) return json(req, 500, { error: 'Lien de téléchargement indisponible' });
+  if (paid) {
+    await db.from('order_events').insert({ order_id: paid.id, actor: user.id, kind: 'download', details: {} });
+  }
   return json(req, 200, { url: data.signedUrl, expiresIn: 120 });
 });

@@ -27,8 +27,21 @@ const assert = (c, m) => { if (!c) throw new Error('ÉCHEC: ' + m); console.log(
     assert(mafe.editorialStatus === 'validated' && /modifiée par test/.test(mafe.description), 'recette modifiée et enregistrée');
     await p.screenshot({ path: `${SHOTS}/admin-recettes.png` });
 
+    // Assistance client : commandes et messages en lecture, ni catalogue, ni journal, ni tarifs
+    await p.getByRole('button', { name: 'Assistance client' }).first().click();
+    const sup = await p.getByRole('navigation', { name: /Rubriques/ }).getByRole('button').allTextContents();
+    assert(sup.some((t) => /Paiements/.test(t)) && sup.some((t) => /Contact/.test(t)) && !sup.some((t) => /Recettes|Journal|Abonnements|Promotions/.test(t)), 'assistance : rubriques limitées (' + sup.join(', ') + ')');
+    await p.getByRole('button', { name: /Paiements/ }).first().click();
+    await p.getByText('Lecture seule pour votre rôle.').first().waitFor();
+    assert(true, 'assistance : paiements en lecture seule');
+
+    // Super-administrateur : journal des actions visible
+    await p.getByRole('button', { name: 'Super-administrateur' }).first().click();
+    const sa = await p.getByRole('navigation', { name: /Rubriques/ }).getByRole('button').allTextContents();
+    assert(sa.some((t) => /Journal/.test(t)) && sa.some((t) => /Utilisateurs/.test(t)), 'super-administrateur : journal et rôles accessibles');
+
     // Admin : soumettre un article santé à relecture
-    await p.getByRole('button', { name: 'Administrateur' }).first().click();
+    await p.getByRole('button', { name: 'Administrateur', exact: true }).first().click();
     await p.getByRole('button', { name: /Contenus santé/ }).click();
     await p.getByRole('button', { name: /Circuit/ }).first().click();
     await p.getByRole('button', { name: 'Soumettre à relecture' }).click();
@@ -66,10 +79,10 @@ const assert = (c, m) => { if (!c) throw new Error('ÉCHEC: ' + m); console.log(
     assert(/Pharmacien/.test(txt) && /ne remplace/.test(txt), 'article public : auteur, qualification, rappel consultation');
     await p.screenshot({ path: `${SHOTS}/sante-article.png` });
 
-    // Tarifs : désactiver l'aperçu → 30 jours verrouillé
+    // Tarifs : désactiver la version pilote → 30 jours verrouillé
     await p.goto(BASE + 'admin?onglet=pricing');
-    await p.getByRole('button', { name: 'Administrateur' }).first().click().catch(() => {});
-    await p.getByRole('switch', { name: 'Aperçu toutes fonctionnalités' }).click();
+    await p.getByRole('button', { name: 'Administrateur', exact: true }).first().click().catch(() => {});
+    await p.getByRole('switch', { name: 'Version pilote' }).click();
     await p.waitForTimeout(300);
     await p.goto(BASE + 'app/menus');
     await p.getByRole('button', { name: /30 jours/ }).click();

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { RenewalReminder } from './Purchases';
 import { Link } from 'react-router-dom';
 import { CalendarDays, ShoppingBasket, Refrigerator, ChevronRight, Heart } from 'lucide-react';
 import { useApp, useAuth, useContent } from '../state/AppProvider';
@@ -53,6 +54,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-10">
       <header>
+        <RenewalReminder />
         <h1 className="text-title text-ink">
           <span className="capitalize">{formatDay(today, { weekday: 'long' })}</span> {formatDay(today, { day: 'numeric', month: 'long' })}
         </h1>

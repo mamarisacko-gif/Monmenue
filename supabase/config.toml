@@ -9,3 +9,6 @@ verify_jwt = true
 
 [functions.guide-download]
 verify_jwt = true
+
+[functions.payment-options]
+verify_jwt = true

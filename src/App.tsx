@@ -30,6 +30,8 @@ const Shop = lazy(() => import('./pages/Shop'));
 const GuideDetail = lazy(() => import('./pages/Shop').then((m) => ({ default: m.GuideDetail })));
 const PaymentReturn = lazy(() => import('./pages/Shop').then((m) => ({ default: m.PaymentReturn })));
 const Offers = lazy(() => import('./pages/Offers'));
+const Purchases = lazy(() => import('./pages/Purchases'));
+const Receipt = lazy(() => import('./pages/Purchases').then((m) => ({ default: m.Receipt })));
 const Account = lazy(() => import('./pages/Account'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Login = lazy(() => import('./pages/Auth').then((m) => ({ default: m.Login })));
@@ -88,6 +90,8 @@ export default function App() {
               <Route path="boutique" element={<Shop />} />
               <Route path="boutique/:id" element={<GuideDetail />} />
               <Route path="offres" element={<Offers />} />
+              <Route path="achats" element={<Purchases />} />
+              <Route path="achats/:id" element={<Receipt />} />
               <Route path="compte" element={<Account />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="plus" element={<MoreMenu />} />

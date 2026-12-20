@@ -8,23 +8,40 @@ import type { HealthArticle, HealthStatus, Role } from './types';
  */
 export type AdminResource =
   | 'stats' | 'users' | 'recipes' | 'ingredients' | 'cuisines' | 'photos' | 'guides'
-  | 'pricing' | 'orders' | 'health' | 'promotions' | 'notifications' | 'messages';
+  | 'pricing' | 'orders' | 'health' | 'promotions' | 'notifications' | 'messages' | 'audit';
 
 export const ROLE_LABEL: Record<Role, string> = {
   user: 'Utilisateur',
+  super_admin: 'Super-administrateur',
   admin: 'Administrateur',
   culinary_editor: 'Éditeur culinaire',
   health_reviewer: 'Relecteur santé',
+  support: 'Assistance client',
+};
+
+const ADMIN_RIGHTS: Partial<Record<AdminResource, 'read' | 'write'>> = {
+  stats: 'write', users: 'write', recipes: 'write', ingredients: 'write', cuisines: 'write', photos: 'write', guides: 'write',
+  pricing: 'write', orders: 'write', health: 'write', promotions: 'write', notifications: 'write', messages: 'write', audit: 'read',
 };
 
 const MATRIX: Record<Exclude<Role, 'user'>, Partial<Record<AdminResource, 'read' | 'write'>>> = {
-  admin: {
-    stats: 'write', users: 'write', recipes: 'write', ingredients: 'write', cuisines: 'write', photos: 'write', guides: 'write',
-    pricing: 'write', orders: 'read', health: 'write', promotions: 'write', notifications: 'write', messages: 'write',
-  },
+  super_admin: ADMIN_RIGHTS,
+  admin: ADMIN_RIGHTS,
   culinary_editor: { stats: 'read', recipes: 'write', ingredients: 'write', cuisines: 'write', photos: 'write', guides: 'read' },
   health_reviewer: { stats: 'read', health: 'write', recipes: 'read' },
+  // Assistance client : consulter un compte et ses commandes pour répondre, traiter les messages.
+  support: { stats: 'read', users: 'read', orders: 'read', messages: 'write' },
 };
+
+/**
+ * Rôles qu'un membre de l'équipe peut attribuer ou retirer (identique aux politiques SQL de user_roles) :
+ * seul le super-administrateur gère les administrateurs.
+ */
+export function canGrantRole(actorRoles: Role[], role: Role): boolean {
+  if (role === 'user') return false;
+  if (role === 'admin' || role === 'super_admin') return actorRoles.includes('super_admin');
+  return actorRoles.includes('admin') || actorRoles.includes('super_admin');
+}
 
 export function can(roles: Role[], resource: AdminResource, action: 'read' | 'write' = 'read'): boolean {
   return roles.some((r) => {

@@ -298,7 +298,8 @@ export function GuidesAdmin() {
   };
 
   const newGuide = (): Guide => ({
-    id: '', title: '', subtitle: '', description: '', highlights: [], extract: { title: 'Extrait', body: '', isDemo: true }, priceFcfa: 2500, priceEur: null,
+    id: '', title: '', subtitle: '', description: '', highlights: [], extract: { title: 'Extrait', body: '', isDemo: true },
+    benefit: '', contents: [], audience: '', pages: null, faq: [], priceFcfa: 0, priceEur: null,
     cover: { from: '#526B45', to: '#2B3725', accent: '#CF7849' }, storagePath: null, published: false, exclusiveFamily: false,
   });
 
@@ -336,6 +337,24 @@ export function GuidesAdmin() {
             </div>
             <Field label="Présentation" htmlFor="gd-desc"><Textarea id="gd-desc" rows={3} value={edit.g.description} onChange={(e) => setEdit({ ...edit, g: { ...edit.g, description: e.target.value } })} /></Field>
             <Field label="Points forts (un par ligne)" htmlFor="gd-hl"><Textarea id="gd-hl" rows={4} value={edit.g.highlights.join('\n')} onChange={(e) => setEdit({ ...edit, g: { ...edit.g, highlights: e.target.value.split('\n') } })} /></Field>
+            <Field label="Bénéfice principal" hint="Une phrase : ce que l’acheteur y gagne concrètement." htmlFor="gd-ben"><Input id="gd-ben" maxLength={200} value={edit.g.benefit} onChange={(e) => setEdit({ ...edit, g: { ...edit.g, benefit: e.target.value } })} /></Field>
+            <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
+              <Field label="Public visé" htmlFor="gd-aud"><Textarea id="gd-aud" rows={2} maxLength={400} value={edit.g.audience} onChange={(e) => setEdit({ ...edit, g: { ...edit.g, audience: e.target.value } })} /></Field>
+              <Field label="Nombre de pages" hint="Vide tant que le PDF final n’existe pas." htmlFor="gd-pages"><Input id="gd-pages" type="number" inputMode="numeric" min={1} value={edit.g.pages ?? ''} onChange={(e) => setEdit({ ...edit, g: { ...edit.g, pages: e.target.value === '' ? null : Math.max(1, Math.round(Number(e.target.value))) } })} /></Field>
+            </div>
+            <Field label="Contenu du guide (un chapitre par ligne)" htmlFor="gd-cnt"><Textarea id="gd-cnt" rows={5} value={edit.g.contents.join('\n')} onChange={(e) => setEdit({ ...edit, g: { ...edit.g, contents: e.target.value.split('\n') } })} /></Field>
+            <fieldset className="space-y-3 rounded-2xl bg-cream p-4">
+              <legend className="px-1 text-sm font-semibold">Questions fréquentes</legend>
+              <p className="text-xs text-ink-500">Affichées sur la fiche du guide, dans cet ordre. Gardez les réponses sur la réception du PDF et le paiement non confirmé.</p>
+              {edit.g.faq.map((f, i) => (
+                <div key={i} className="space-y-2 rounded-xl bg-white p-3 ring-1 ring-ink/[.06]">
+                  <Input aria-label={`Question ${i + 1}`} placeholder="Question" value={f.q} onChange={(e) => setEdit({ ...edit, g: { ...edit.g, faq: edit.g.faq.map((x, j) => (j === i ? { ...x, q: e.target.value } : x)) } })} />
+                  <Textarea aria-label={`Réponse ${i + 1}`} placeholder="Réponse" rows={2} value={f.a} onChange={(e) => setEdit({ ...edit, g: { ...edit.g, faq: edit.g.faq.map((x, j) => (j === i ? { ...x, a: e.target.value } : x)) } })} />
+                  <Button size="sm" variant="ghost" onClick={() => setEdit({ ...edit, g: { ...edit.g, faq: edit.g.faq.filter((_, j) => j !== i) } })}><Trash2 className="h-4 w-4" aria-hidden /> Retirer cette question</Button>
+                </div>
+              ))}
+              <Button size="sm" variant="secondary" onClick={() => setEdit({ ...edit, g: { ...edit.g, faq: [...edit.g.faq, { q: '', a: '' }] } })}><Plus className="h-4 w-4" aria-hidden /> Ajouter une question</Button>
+            </fieldset>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Prix FCFA" htmlFor="gd-fcfa"><Input id="gd-fcfa" type="number" min={0} step={50} value={edit.g.priceFcfa} onChange={(e) => setEdit({ ...edit, g: { ...edit.g, priceFcfa: Math.max(0, Math.round(Number(e.target.value))) } })} /></Field>
               <Field label="Prix EUR" hint="Vide = non vendu en Europe" htmlFor="gd-eur"><Input id="gd-eur" type="number" min={0} step={0.01} value={edit.g.priceEur ?? ''} onChange={(e) => setEdit({ ...edit, g: { ...edit.g, priceEur: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) } })} /></Field>
@@ -360,7 +379,7 @@ export function GuidesAdmin() {
               {pdfError && <p className="mt-1 text-sm text-terra-700">{pdfError}</p>}
             </div>
             <Button className="w-full" disabled={!edit.g.title.trim() || (edit.isNew && (!id || guides.some((g) => g.id === id)))} onClick={async () => {
-              const g = { ...edit.g, id, highlights: edit.g.highlights.map((h) => h.trim()).filter(Boolean) };
+              const g = { ...edit.g, id, highlights: edit.g.highlights.map((h) => h.trim()).filter(Boolean), contents: edit.g.contents.map((c) => c.trim()).filter(Boolean), faq: edit.g.faq.map((f) => ({ q: f.q.trim(), a: f.a.trim() })).filter((f) => f.q && f.a) };
               if (await run(() => repo.saveGuide(g))) setEdit(null);
             }}>Enregistrer</Button>
           </div>

@@ -202,7 +202,7 @@ export interface NotificationPreferences {
   topics: Record<NotificationTopic, boolean>;
 }
 
-export type Role = 'user' | 'admin' | 'culinary_editor' | 'health_reviewer';
+export type Role = 'user' | 'super_admin' | 'admin' | 'culinary_editor' | 'health_reviewer' | 'support';
 
 export type HealthSection = 'diabete' | 'hypertension' | 'equilibre' | 'hygiene_de_vie';
 export type HealthStatus = 'draft' | 'in_review' | 'approved' | 'published' | 'archived';
@@ -244,6 +244,15 @@ export interface Guide {
   description: string;
   highlights: string[];
   extract: { title: string; body: string; isDemo: boolean };
+  /** Bénéfice principal, en une phrase. */
+  benefit: string;
+  /** Sommaire (contenu détaillé). */
+  contents: string[];
+  /** Public visé. */
+  audience: string;
+  /** Nombre de pages du fichier définitif ; null tant qu'il n'est pas connu. */
+  pages: number | null;
+  faq: { q: string; a: string }[];
   priceFcfa: number;
   priceEur: number | null;
   cover: { from: string; to: string; accent: string };
@@ -276,6 +285,8 @@ export interface Promotion {
   percentOff: number;
   validUntil: string | null;
   active: boolean;
+  /** Nombre maximal d'utilisations payées ; null = illimité. */
+  maxRedemptions?: number | null;
 }
 
 export type OrderStatus = 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded';
@@ -292,4 +303,61 @@ export interface Order {
   providerRef: string | null;
   status: OrderStatus;
   createdAt: string;
+  paidAt?: string | null;
+  receiptNumber?: number | null;
+  /** Signalement serveur : doublon (à rembourser) ou montant incohérent. */
+  reviewReason?: 'duplicate' | 'amount_mismatch' | null;
+  /** Paiement manuel : référence de transaction indiquée par le client. */
+  customerReference?: string | null;
+  refundedAmount?: number | null;
+  refundedAt?: string | null;
+  refundReason?: string | null;
+  adminNote?: string | null;
+  promotionCode?: string | null;
+}
+
+export interface Subscription {
+  id: string;
+  userId: string;
+  tier: Exclude<PlanTier, 'free'>;
+  status: 'active' | 'expired' | 'cancelled';
+  currentPeriodEnd: string;
+  orderId: string | null;
+  /** cinetpay, stripe, manual, promotion ou pilot (accès testeur offert). */
+  provider: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface OrderEvent {
+  id: number;
+  orderId: string;
+  at: string;
+  actor: string | null;
+  kind: string;
+  details: Record<string, unknown>;
+}
+
+export interface AuditEntry {
+  id: number;
+  at: string;
+  actorEmail: string | null;
+  action: string;
+  targetTable: string;
+  targetId: string | null;
+  details: Record<string, unknown>;
+}
+
+/** Paiement manuel temporaire (mobile money vers le compte de l'entreprise, validé par un administrateur). */
+export interface ManualPaymentSettings {
+  enabled: boolean;
+  /** Consignes affichées à l'acheteur (numéro, nom du bénéficiaire…). Saisies par l'administrateur, jamais inventées. */
+  instructions: string;
+}
+
+/** Identité du vendeur imprimée sur les reçus. */
+export interface SellerSettings {
+  name: string;
+  address: string;
+  registration: string;
 }
