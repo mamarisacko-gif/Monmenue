@@ -1,13 +1,29 @@
 import { useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import type { Diet, HouseholdPreferences } from '../lib/types';
-import { COUNTRIES, COUNTRY_MAP, CUISINES, DIET_LABEL, TIME_OPTIONS } from '../data/reference';
+import type { Allergen, CurrencyCode, Diet, HouseholdPreferences, MealSlot, SkillLevel } from '../lib/types';
+import { ALLERGEN_LABEL, COUNTRIES, COUNTRY_MAP, CUISINES, DIET_LABEL, EQUIPMENT_IDS, EQUIPMENT_LABEL, SKILL_LABEL, SLOT_LABEL, TIME_OPTIONS } from '../data/reference';
 import { INGREDIENTS } from '../data/ingredients';
-import { Chip, Field, Input, Select } from './ui';
+import { Chip, Field, Input, Notice, Select } from './ui';
 import { formatMinutes, normalize } from '../lib/util';
 import { currencySymbol } from '../lib/money';
 
-type Section = 'location' | 'household' | 'cuisines' | 'budget' | 'time' | 'avoid' | 'diets';
+export type PrefSection = 'location' | 'household' | 'meals' | 'cuisines' | 'budget' | 'time' | 'skill' | 'equipment' | 'allergies' | 'avoid' | 'diets';
+type Section = PrefSection;
+
+const CURRENCY_LABEL: Record<CurrencyCode, string> = { XOF: 'Franc CFA (XOF, Afrique de l’Ouest)', XAF: 'Franc CFA (XAF, Afrique centrale)', EUR: 'Euro (€)' };
+const SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner'];
+const PLAN_DAYS: { n: 1 | 7 | 30; label: string }[] = [{ n: 1, label: 'Un jour' }, { n: 7, label: 'Une semaine' }, { n: 30, label: 'Un mois' }];
+const ALLERGENS = Object.keys(ALLERGEN_LABEL) as Allergen[];
+
+function toggle<T>(list: T[], v: T): T[] {
+  return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+}
+
+function optionalCount(raw: string): number | null {
+  if (raw === '') return null;
+  const n = Math.floor(Number(raw));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 30) : null;
+}
 
 export function PreferencesFields({
   value,
@@ -18,7 +34,8 @@ export function PreferencesFields({
   onChange: (p: Partial<HouseholdPreferences>) => void;
   sections: Section[];
 }) {
-  const currency = COUNTRY_MAP[value.country]?.currency;
+  const countryCurrency = COUNTRY_MAP[value.country]?.currency ?? null;
+  const currency = value.currency ?? countryCurrency;
   return (
     <div className="space-y-7">
       {sections.includes('location') && (
@@ -40,6 +57,20 @@ export function PreferencesFields({
               <option value="en">English (en préparation)</option>
             </Select>
           </Field>
+          <Field
+            label="Devise des montants"
+            htmlFor="pref-currency"
+            hint="Seulement pour afficher les prix que vous saisissez. MonMenu ne convertit jamais une devise en une autre."
+          >
+            <Select
+              id="pref-currency"
+              value={value.currency ?? ''}
+              onChange={(e) => onChange({ currency: (e.target.value || null) as CurrencyCode | null })}
+            >
+              <option value="">{countryCurrency ? `Celle du pays : ${CURRENCY_LABEL[countryCurrency]}` : 'Celle du pays (non gérée pour le moment)'}</option>
+              {(Object.keys(CURRENCY_LABEL) as CurrencyCode[]).map((c) => <option key={c} value={c}>{CURRENCY_LABEL[c]}</option>)}
+            </Select>
+          </Field>
         </div>
       )}
 
@@ -52,6 +83,43 @@ export function PreferencesFields({
               <button type="button" className="press h-12 w-12 rounded-full text-xl font-bold disabled:opacity-40" disabled={value.householdSize >= 30} aria-label="Une personne de plus" onClick={() => onChange({ householdSize: Math.min(30, value.householdSize + 1) })}>+</button>
             </div>
             <span className="text-sm text-ink-500">Les quantités des recettes et des courses s’adaptent automatiquement.</span>
+          </div>
+        </Field>
+      )}
+
+      {sections.includes('household') && (
+        <div className="grid grid-cols-2 gap-4 sm:max-w-sm">
+          <Field label="Adultes (facultatif)" htmlFor="pref-adults">
+            <Input id="pref-adults" type="number" inputMode="numeric" min={0} max={30} placeholder="—" value={value.adults ?? ''} onChange={(e) => onChange({ adults: optionalCount(e.target.value) })} />
+          </Field>
+          <Field label="Enfants (facultatif)" htmlFor="pref-children">
+            <Input id="pref-children" type="number" inputMode="numeric" min={0} max={30} placeholder="—" value={value.children ?? ''} onChange={(e) => onChange({ children: optionalCount(e.target.value) })} />
+          </Field>
+          <p className="col-span-2 -mt-2 text-sm text-ink-500">Pour mémoire seulement : les portions restent calculées par personne.</p>
+        </div>
+      )}
+
+      {sections.includes('meals') && (
+        <Field label="Repas à prévoir" hint="Au moins un repas. Vous pourrez en ajouter ou en retirer pour chaque menu.">
+          <div className="flex flex-wrap gap-2">
+            {SLOTS.map((sl) => {
+              const on = value.mealSlots.includes(sl);
+              return (
+                <Chip key={sl} active={on} onClick={() => { if (on && value.mealSlots.length === 1) return; onChange({ mealSlots: SLOTS.filter((x) => (x === sl ? !on : value.mealSlots.includes(x))) }); }}>
+                  {SLOT_LABEL[sl]}
+                </Chip>
+              );
+            })}
+          </div>
+        </Field>
+      )}
+
+      {sections.includes('meals') && (
+        <Field label="Durée habituelle d’un menu">
+          <div className="flex flex-wrap gap-2">
+            {PLAN_DAYS.map((d) => (
+              <Chip key={d.n} active={value.planDays === d.n} onClick={() => onChange({ planDays: d.n })}>{d.label}</Chip>
+            ))}
           </div>
         </Field>
       )}
@@ -72,6 +140,40 @@ export function PreferencesFields({
         </Field>
       )}
 
+      {sections.includes('time') && (
+        <Field label="Temps disponible pour cuisiner (par repas)">
+          <div className="flex flex-wrap gap-2">
+            {TIME_OPTIONS.map((t) => (
+              <Chip key={t} active={value.maxMinutes === t} onClick={() => onChange({ maxMinutes: t })}>
+                {t >= 180 ? 'Sans limite' : `≤ ${formatMinutes(t)}`}
+              </Chip>
+            ))}
+          </div>
+        </Field>
+      )}
+
+      {sections.includes('skill') && (
+        <Field label="Votre aisance en cuisine" hint="« Je débute » écarte les recettes les plus élaborées.">
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(SKILL_LABEL) as SkillLevel[]).map((k) => (
+              <Chip key={k} active={value.skill === k} onClick={() => onChange({ skill: value.skill === k ? null : k })}>{SKILL_LABEL[k]}</Chip>
+            ))}
+          </div>
+        </Field>
+      )}
+
+      {sections.includes('equipment') && (
+        <Field label="Votre matériel" hint="Un feu ou des plaques suffisent pour la plupart des plats. Cochez ce que vous avez en plus ; sans réponse, aucune recette n’est écartée.">
+          <div className="flex flex-wrap gap-2">
+            {EQUIPMENT_IDS.map((eq) => (
+              <Chip key={eq} active={!!value.equipment?.includes(eq)} onClick={() => onChange({ equipment: toggle(value.equipment ?? [], eq) })}>{EQUIPMENT_LABEL[eq]}</Chip>
+            ))}
+            <Chip active={value.equipment !== null && value.equipment.length === 0} onClick={() => onChange({ equipment: [] })}>Rien de tout ça</Chip>
+            <Chip active={value.equipment === null} onClick={() => onChange({ equipment: null })}>Ne pas filtrer</Chip>
+          </div>
+        </Field>
+      )}
+
       {sections.includes('budget') && (
         <Field
           label="Budget alimentaire par semaine (facultatif)"
@@ -79,7 +181,7 @@ export function PreferencesFields({
           hint={
             currency
               ? 'Le coût n’est calculé qu’à partir des prix que vous saisissez dans « Mes prix ». Sans prix, MonMenu privilégie simplement les recettes économiques.'
-              : 'La gestion du budget est disponible en FCFA et en euros. Votre pays utilise une autre devise : cette option sera proposée ultérieurement.'
+              : 'Le budget se suit en FCFA ou en euros. Choisissez l’une de ces devises dans « Devise des montants » pour l’activer.'
           }
         >
           <div className="flex items-center gap-3">
@@ -99,23 +201,27 @@ export function PreferencesFields({
         </Field>
       )}
 
-      {sections.includes('time') && (
-        <Field label="Temps disponible pour cuisiner (par repas)">
-          <div className="flex flex-wrap gap-2">
-            {TIME_OPTIONS.map((t) => (
-              <Chip key={t} active={value.maxMinutes === t} onClick={() => onChange({ maxMinutes: t })}>
-                {t >= 180 ? 'Sans limite' : `≤ ${formatMinutes(t)}`}
-              </Chip>
-            ))}
-          </div>
-        </Field>
+      {sections.includes('allergies') && (
+        <div>
+          <Field label="Allergies déclarées dans le foyer" hint="Les recettes qui contiennent ces allergènes, d’après nos fiches, ne seront pas proposées.">
+            <div className="flex flex-wrap gap-2">
+              {ALLERGENS.map((a) => (
+                <Chip key={a} active={value.allergies.includes(a)} onClick={() => onChange({ allergies: toggle(value.allergies, a) })}>{ALLERGEN_LABEL[a]}</Chip>
+              ))}
+            </div>
+          </Field>
+          <Notice tone="warn" className="mt-4">
+            Ce filtre repose sur la liste des ingrédients de chaque recette. Il ne garantit pas qu’un plat est sans risque :
+            vérifiez toujours les emballages (bouillons, sauces, épices) et évitez les contaminations croisées en cuisine.
+          </Notice>
+        </div>
       )}
 
       {sections.includes('diets') && (
         <Field label="Préférences alimentaires">
           <div className="flex flex-wrap gap-2">
             {(Object.keys(DIET_LABEL) as Diet[]).map((d) => (
-              <Chip key={d} active={value.diets.includes(d)} onClick={() => onChange({ diets: value.diets.includes(d) ? value.diets.filter((x) => x !== d) : [...value.diets, d] })}>
+              <Chip key={d} active={value.diets.includes(d)} onClick={() => onChange({ diets: toggle(value.diets, d) })}>
                 {DIET_LABEL[d]}
               </Chip>
             ))}

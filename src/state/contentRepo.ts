@@ -231,6 +231,8 @@ const toRecipe = (r: Row, ings: Row[], steps: Row[]): Recipe => ({
   description: r.description, servings: r.servings, prepMinutes: r.prep_minutes, cookMinutes: r.cook_minutes,
   difficulty: r.difficulty, costLevel: r.cost_level, tags: r.tags ?? [], free: r.is_free, photoUrl: photoPublicUrl(r.photo_path),
   editorialStatus: r.editorial_status, published: r.published,
+  history: r.history ?? undefined, equipment: r.equipment ?? [], storage: r.storage ?? undefined,
+  authorName: r.author_name ?? undefined, createdAt: r.created_at ?? undefined, updatedAt: r.updated_at ?? undefined,
   ingredients: ings.filter((i) => i.recipe_id === r.id).sort((a, b) => a.position - b.position)
     .map((i) => ({ ingredientId: i.ingredient_id, quantity: Number(i.quantity), unit: i.unit as Unit, ...(i.optional ? { optional: true } : {}) })),
   steps: steps.filter((s) => s.recipe_id === r.id).sort((a, b) => a.position - b.position).map((s) => s.body),
@@ -288,7 +290,8 @@ export function supabaseRepo(): ContentRepo {
         id: r.id, name: r.name, country: r.country, cuisine_id: r.cuisine, category: r.category, slots: r.slots, description: r.description,
         servings: r.servings, prep_minutes: r.prepMinutes, cook_minutes: r.cookMinutes, difficulty: r.difficulty, cost_level: r.costLevel,
         tags: r.tags, is_free: r.free, photo_path: photoPath, editorial_status: r.editorialStatus, published: r.published,
-        updated_at: new Date().toISOString(),
+        history: r.history?.trim() || null, equipment: r.equipment ?? [], storage: r.storage?.trim() || null,
+        author_name: r.authorName?.trim() || null, updated_at: new Date().toISOString(),
       }));
       must(await db.from('recipe_ingredients').delete().eq('recipe_id', r.id));
       must(await db.from('recipe_steps').delete().eq('recipe_id', r.id));

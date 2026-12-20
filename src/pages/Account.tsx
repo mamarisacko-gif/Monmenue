@@ -105,7 +105,7 @@ function AccountSection() {
 
 function PrefsEditor() {
   const app = useApp();
-  return <PreferencesFields value={app.prefs} onChange={(p) => app.setPrefs(p)} sections={['location', 'household', 'cuisines', 'time', 'budget', 'diets', 'avoid']} />;
+  return <PreferencesFields value={app.prefs} onChange={(p) => app.setPrefs(p)} sections={['location', 'household', 'meals', 'cuisines', 'time', 'skill', 'equipment', 'budget', 'allergies', 'diets', 'avoid']} />;
 }
 
 function PricesEditor() {
@@ -291,8 +291,8 @@ function PrivacyPanel() {
 }
 
 function localData(app: ReturnType<typeof useApp>) {
-  const { prefs, favorites, currentPlan, savedPlans, shoppingList, prices, notifications, pantry, consents } = app;
-  return { prefs, favorites, currentPlan, savedPlans, shoppingList, prices, notifications, pantry, consents };
+  const { prefs, favorites, currentPlan, savedPlans, shoppingList, prices, notifications, pantry, notes, consents } = app;
+  return { prefs, favorites, currentPlan, savedPlans, shoppingList, prices, notifications, pantry, notes, consents };
 }
 
 function IntegrationsStatus() {

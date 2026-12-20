@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Pencil, Trash2, Share2, MessageCircle, ShoppingBasket, RefreshCw, Wallet, Printer, Check } from 'lucide-react';
+import { Plus, Pencil, Trash2, Share2, MessageCircle, ShoppingBasket, RefreshCw, Wallet, Printer, Check, Refrigerator } from 'lucide-react';
 import { useApp, useToast } from '../state/AppProvider';
 import { useBuildShoppingList } from '../state/hooks';
-import { estimateList, groupByShelf, listToText, sortItems } from '../lib/shopping';
+import { estimateList, groupByShelf, itemsAlreadyAtHome, listToText, paidTotal, sortItems } from '../lib/shopping';
 import { formatQuantity, UNIT_INFO } from '../lib/units';
 import { SHELF_LABEL, SHELF_ORDER } from '../data/reference';
 import { INGREDIENT_MAP } from '../data/ingredients';
@@ -31,6 +31,10 @@ export default function Shopping() {
   const groups = useMemo(() => groupByShelf(items), [items]);
   const budget = app.currency ? estimateList(items, app.prices, app.currency) : null;
   const done = items.filter((i) => i.checked).length;
+  const paid = useMemo(() => paidTotal(items), [items]);
+  const atHome = useMemo(() => itemsAlreadyAtHome(items, app.pantry), [items, app.pantry]);
+  const listPlan = list?.planId && app.currentPlan?.id === list.planId ? app.currentPlan : null;
+  const plannedBudget = app.prefs.weeklyBudget ? (app.prefs.weeklyBudget * (listPlan?.days.length ?? 7)) / 7 : null;
 
   if (!app.has('shopping_list')) {
     return (
@@ -43,15 +47,17 @@ export default function Shopping() {
     );
   }
 
-  const setItems = (next: ShoppingItem[], removedKey?: string) =>
+  const setItems = (next: ShoppingItem[], removed?: string | (string | undefined)[]) => {
+    const keys = (Array.isArray(removed) ? removed : [removed]).filter((k): k is string => Boolean(k));
     app.update({
       shoppingList: {
         ...(list ?? { id: uid(), planId: null, items: [] }),
         items: sortItems(next),
         updatedAt: new Date().toISOString(),
-        removedKeys: removedKey ? [...(list?.removedKeys ?? []), removedKey] : list?.removedKeys ?? [],
+        removedKeys: [...(list?.removedKeys ?? []), ...keys],
       },
     });
+  };
 
   const share = async () => {
     const r = await shareText('Liste de courses', listToText(items));
@@ -92,18 +98,55 @@ export default function Shopping() {
             <div className="h-full origin-left rounded-full bg-olive-500 transition-transform duration-300 ease-out" style={{ transform: `scaleX(${done / items.length})` }} />
           </div>
 
-          {budget && (
-            <div className="mb-6 flex items-start gap-3 rounded-panel bg-sand p-4 text-sm">
-              <Wallet className="mt-0.5 h-5 w-5 shrink-0 text-olive-600" aria-hidden />
-              {budget.priced > 0 ? (
-                <p className="tnum min-w-0 flex-1">
-                  Estimation avec vos prix : <strong>{formatMoney(budget.total, app.currency!)}</strong>. Reste à acheter : <strong>{formatMoney(budget.remainingToBuy, app.currency!)}</strong>.
-                  {budget.unpriced > 0 && <span className="text-ink-500"> {budget.unpriced} article{budget.unpriced > 1 ? 's' : ''} sans prix.</span>}
-                </p>
-              ) : (
-                <p className="min-w-0 flex-1 text-ink-700">Pour estimer le coût, touchez le crayon d’un article et indiquez le prix que vous payez. MonMenu ne fournit aucun prix par défaut.</p>
-              )}
+          {atHome.length > 0 && (
+            <div className="mb-6 flex flex-wrap items-start gap-3 rounded-panel bg-olive-50 p-4 text-sm print:hidden">
+              <Refrigerator className="mt-0.5 h-5 w-5 shrink-0 text-olive-600" aria-hidden />
+              <p className="min-w-0 flex-1">
+                {atHome.length === 1 ? 'Un article est déjà' : `${atHome.length} articles sont déjà`} dans votre frigo :{' '}
+                {atHome.slice(0, 6).map((i) => i.label).join(', ')}{atHome.length > 6 ? '…' : '.'}
+              </p>
+              <Button
+                variant="secondary" size="sm"
+                onClick={() => {
+                  const ids = new Set(atHome.map((i) => i.id));
+                  setItems(items.filter((i) => !ids.has(i.id)), atHome.map((i) => i.key));
+                  toast(`${atHome.length} article${atHome.length > 1 ? 's' : ''} retiré${atHome.length > 1 ? 's' : ''} de la liste.`, 'success');
+                }}
+              >
+                Retirer de la liste
+              </Button>
             </div>
+          )}
+
+          {app.currency && (
+            <section aria-labelledby="budget-title" className="mb-6 rounded-panel bg-sand p-4 text-sm">
+              <h2 id="budget-title" className="flex items-center gap-2 font-bold"><Wallet className="h-4 w-4 text-olive-600" aria-hidden /> Budget</h2>
+              <dl className="tnum mt-3 grid grid-cols-3 gap-3">
+                <div>
+                  <dt className="text-xs text-ink-500">Prévu</dt>
+                  <dd className="font-bold">{plannedBudget ? formatMoney(plannedBudget, app.currency) : '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-500">Estimé avec vos prix</dt>
+                  <dd className="font-bold">{budget && budget.priced > 0 ? formatMoney(budget.total, app.currency) : '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-500">Payé</dt>
+                  <dd className="font-bold">{paid.count ? formatMoney(paid.total, app.currency) : '—'}</dd>
+                </div>
+              </dl>
+              <p className="mt-3 text-ink-700">
+                {paid.count && plannedBudget
+                  ? paid.total <= plannedBudget
+                    ? `Il reste ${formatMoney(plannedBudget - paid.total, app.currency)} sur le budget prévu.`
+                    : `Dépassement de ${formatMoney(paid.total - plannedBudget, app.currency)} par rapport au budget prévu.`
+                  : !plannedBudget
+                    ? <>Indiquez un budget hebdomadaire dans <Link to="/app/compte" className="font-semibold text-olive-700 underline underline-offset-2">vos préférences</Link> pour comparer.</>
+                    : 'Touchez le crayon d’un article pour noter le prix payé : le total se calcule au fur et à mesure.'}
+                {budget && budget.unpriced > 0 && budget.priced > 0 && <span className="text-ink-500"> {budget.unpriced} article{budget.unpriced > 1 ? 's' : ''} sans prix habituel.</span>}
+              </p>
+              <p className="mt-1 text-xs text-ink-500">MonMenu ne fournit aucun prix de marché : seuls les montants que vous saisissez sont utilisés.</p>
+            </section>
           )}
           {!app.currency && <Notice className="mb-6">L’estimation du coût fonctionne en FCFA et en euros. La devise de votre pays n’est pas encore prise en charge.</Notice>}
 
@@ -130,6 +173,9 @@ export default function Shopping() {
                         <p className="font-medium [overflow-wrap:anywhere]">{it.label}</p>
                         {it.quantity !== null && it.unit && (
                           <p className="tnum text-sm text-ink-500">{formatQuantity(it.quantity, it.unit)}{it.edited ? ' (modifié)' : ''}</p>
+                        )}
+                        {typeof it.paidAmount === 'number' && app.currency && (
+                          <p className="tnum text-sm font-semibold text-olive-700 inline-block">Payé {formatMoney(it.paidAmount, app.currency)}</p>
                         )}
                       </div>
                       <button type="button" onClick={() => setEditing(it)} className="press grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-500 hover:bg-sand print:hidden" aria-label={`Modifier ${it.label}`}>
@@ -179,6 +225,7 @@ function EditItem({ item, onClose, onSave }: { item: ShoppingItem; onClose: () =
   const price = item.ingredientId ? app.prices[item.ingredientId] : undefined;
   const [priceAmount, setPriceAmount] = useState(price?.amount?.toString() ?? '');
   const [pricePer, setPricePer] = useState<PriceUnit>(price?.per ?? (unit === 'g' || unit === 'kg' ? 'kg' : unit === 'ml' || unit === 'l' ? 'l' : 'piece'));
+  const [paidAmount, setPaidAmount] = useState(item.paidAmount?.toString() ?? '');
 
   const save = () => {
     if (!label.trim()) return;
@@ -187,7 +234,12 @@ function EditItem({ item, onClose, onSave }: { item: ShoppingItem; onClose: () =
       app.setPrice(item.ingredientId, priceAmount === '' ? null : { per: pricePer, amount: Math.max(0, Number(priceAmount.replace(',', '.'))) });
     }
     const changedQty = quantity !== item.quantity || (unit || null) !== item.unit;
-    onSave({ ...item, label: label.trim().slice(0, 120), quantity: Number.isFinite(quantity as number) ? quantity : null, unit: unit || null, category, edited: item.edited || (!item.manual && changedQty) });
+    const paidNum = paidAmount.trim() === '' ? null : Math.max(0, Number(paidAmount.replace(',', '.').replace(/\s/g, '')));
+    onSave({
+      ...item, label: label.trim().slice(0, 120), quantity: Number.isFinite(quantity as number) ? quantity : null, unit: unit || null, category,
+      edited: item.edited || (!item.manual && changedQty),
+      paidAmount: paidNum !== null && Number.isFinite(paidNum) ? paidNum : null,
+    });
   };
 
   return (
@@ -222,6 +274,11 @@ function EditItem({ item, onClose, onSave }: { item: ShoppingItem; onClose: () =
                 {PRICE_UNITS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
               </Select>
             </div>
+          </Field>
+        )}
+        {app.currency && (
+          <Field label={`Prix payé pour cet achat (${currencySymbol(app.currency)})`} htmlFor="it-paid" hint="Facultatif. Sert à comparer votre budget prévu et la dépense réelle.">
+            <Input id="it-paid" inputMode="decimal" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} placeholder="Non renseigné" className="max-w-[220px]" />
           </Field>
         )}
         <Button className="w-full" onClick={save} disabled={!label.trim()}>Enregistrer</Button>

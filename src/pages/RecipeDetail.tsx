@@ -1,20 +1,24 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Clock, ChefHat, Users, AlertTriangle, CalendarPlus, Share2, Wallet, Check } from 'lucide-react';
-import { useApp, useContent, useToast } from '../state/AppProvider';
+import { ArrowLeft, Clock, ChefHat, Users, AlertTriangle, CalendarPlus, Share2, Wallet, Check, ShoppingBasket, Flag, Star, Heart } from 'lucide-react';
+import { useApp, useAuth, useContent, useToast } from '../state/AppProvider';
+import { recipeShoppingItems, useAddToShopping } from '../state/hooks';
+import { RecipeCard } from '../components/RecipeCard';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { SUPPORT_LIMITS } from '../lib/contact';
 import { RecipeVisual, photoSources } from '../components/RecipeVisual';
 import { FavoriteButton, DIFFICULTY_LABEL } from '../components/RecipeCard';
-import { Badge, Button, DemoBadge, EmptyState, LockedPanel, Notice, Select, Sheet, btn } from '../components/ui';
+import { Badge, Button, DemoBadge, EmptyState, Field, Input, LockedPanel, Notice, Select, Sheet, Textarea, btn } from '../components/ui';
 import { INGREDIENT_MAP } from '../data/ingredients';
-import { ALLERGEN_LABEL, CATEGORY_LABEL, CUISINE_LABEL, DIET_LABEL, SLOTS, SLOT_LABEL } from '../data/reference';
-import { compatibleDiets, ingredientsToOmit, recipeAllergens, totalMinutes } from '../lib/recipeUtils';
+import { ALLERGEN_LABEL, CATEGORY_LABEL, CUISINE_LABEL, DIET_LABEL, EQUIPMENT_LABEL, SLOTS, SLOT_LABEL } from '../data/reference';
+import { allergyCheck, compatibleDiets, ingredientsToOmit, recipeAllergens, similarRecipes, storageAdvice, totalMinutes } from '../lib/recipeUtils';
 import { scaleForDisplay } from '../lib/units';
 import { formatDay, formatMinutes } from '../lib/util';
 import { recipeCost } from '../lib/prices';
 import { formatMoney } from '../lib/money';
 import { setMeal } from '../lib/generator';
 import { shareText } from '../lib/share';
-import type { MealSlot, Recipe } from '../lib/types';
+import type { EquipmentId, MealSlot, Recipe } from '../lib/types';
 import { isoDuration, toAbsolute, useSeo } from '../lib/seo';
 
 /** Données structurées Recipe : uniquement ce que la page affiche (ingrédients et étapes seulement s'ils sont visibles). */
@@ -32,7 +36,7 @@ function recipeJsonLd(r: Recipe, showFull: boolean) {
     cookTime: isoDuration(r.cookMinutes),
     totalTime: isoDuration(totalMinutes(r)),
     inLanguage: 'fr',
-    author: { '@type': 'Organization', name: 'MonMenu' },
+    author: { '@type': 'Organization', name: r.authorName ?? 'MonMenu' },
   };
   if (photo) ld.image = [toAbsolute(photo.src)];
   if (showFull) {
@@ -44,15 +48,23 @@ function recipeJsonLd(r: Recipe, showFull: boolean) {
 
 const COST_LABEL = ['Économique', 'Moyen', 'Plus coûteux'];
 
-export default function RecipeDetail() {
+/** La clé remet à zéro les états locaux (portions, étapes faites) quand on passe à un plat similaire. */
+export default function RecipeDetailRoute() {
   const { id } = useParams();
+  return <RecipeDetail key={id} id={id} />;
+}
+
+function RecipeDetail({ id }: { id?: string }) {
   const nav = useNavigate();
-  const { recipeMap, ready } = useContent();
+  const { recipeMap, ready, published } = useContent();
   const app = useApp();
   const toast = useToast();
+  const addToShopping = useAddToShopping();
   const r = id ? recipeMap.get(id) : undefined;
   const [servings, setServings] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const similar = useMemo(() => (r ? similarRecipes(r, published, 8) : []), [r, published]);
   const [done, setDone] = useState<Set<number>>(new Set());
   const visible = Boolean(r && app.accessibleIds.has(r.id) && r.steps.length > 0);
   const photo = r ? photoSources(r) : null;
@@ -70,6 +82,15 @@ export default function RecipeDetail() {
   const omit = ingredientsToOmit(r, app.prefs);
   const cost = app.currency ? recipeCost(r, people, app.prices, app.currency) : null;
   const diets = compatibleDiets(r);
+  const allergy = allergyCheck(r, app.prefs.allergies);
+  const declaredHits = app.prefs.allergies.filter((a) => allergens.certain.includes(a));
+  const isFav = app.favorites.includes(r.id);
+
+  const addIngredients = () => {
+    const { added, skipped } = addToShopping(recipeShoppingItems(r, people, omit));
+    if (!added) toast('Tous les ingrédients sont déjà sur votre liste de courses.');
+    else toast(`${added} ingrédient${added > 1 ? 's' : ''} ajouté${added > 1 ? 's' : ''} aux courses${skipped ? ` (${skipped} déjà sur la liste)` : ''}.`, 'success');
+  };
 
   const share = async () => {
     const res = await shareText(r.name, `${r.name} (${r.country}) — une recette MonMenu.\n${window.location.href}`);
@@ -100,6 +121,18 @@ export default function RecipeDetail() {
           </div>
           <h1 className="mt-3 text-title font-extrabold text-olive-800 [overflow-wrap:anywhere]">{r.name}</h1>
           <p className="mt-3 max-w-prose text-lg leading-relaxed text-ink-700">{r.description}</p>
+          {(!allergy.ok || declaredHits.length > 0) && (
+            <Notice tone="warn" className="mt-4" title="Allergie déclarée">
+              Ce plat contient {declaredHits.length ? declaredHits.map((a) => ALLERGEN_LABEL[a].toLowerCase()).join(', ') : 'un allergène que vous avez déclaré'}, d’après sa liste d’ingrédients.
+              Il n’est pas proposé dans vos menus.
+            </Notice>
+          )}
+          {allergy.ok && allergy.traces.length > 0 && (
+            <Notice tone="warn" className="mt-4" title="Traces possibles">
+              Certains produits de cette recette peuvent contenir des traces de {allergy.traces.map((a) => ALLERGEN_LABEL[a].toLowerCase()).join(', ')}.
+              Vérifiez les emballages.
+            </Notice>
+          )}
 
           <dl className="mt-6 grid grid-cols-3 divide-x divide-ink/10 rounded-panel bg-sand py-4">
             <Stat icon={Clock} label="Durée" value={formatMinutes(totalMinutes(r))} sub={`${r.prepMinutes} min de préparation`} />
@@ -109,7 +142,10 @@ export default function RecipeDetail() {
 
           <div className="mt-6 flex flex-wrap gap-2 print:hidden">
             <Button size="lg" onClick={() => setAdding(true)}><CalendarPlus className="h-5 w-5" aria-hidden /> Ajouter à mon menu</Button>
-            <Button size="lg" variant="secondary" onClick={share}><Share2 className="h-5 w-5" aria-hidden /> Partager</Button>
+            <Button size="lg" variant="secondary" aria-pressed={isFav} onClick={() => app.toggleFavorite(r.id)}>
+              <Heart className={`h-5 w-5 ${isFav ? 'fill-terra-500 text-terra-600' : ''}`} aria-hidden /> {isFav ? 'Dans mes favoris' : 'Enregistrer'}
+            </Button>
+            <Button size="lg" variant="ghost" onClick={share}><Share2 className="h-5 w-5" aria-hidden /> Partager</Button>
           </div>
 
           {diets.length > 0 && (
@@ -129,7 +165,7 @@ export default function RecipeDetail() {
       ) : (
         <div className="mt-12 grid gap-10 lg:grid-cols-[1fr_1.4fr]">
           <section aria-labelledby="ingredients">
-            <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 id="ingredients" className="text-2xl font-extrabold text-olive-800">Ingrédients</h2>
               <div className="flex items-center rounded-full bg-sand">
                 <button type="button" className="press h-11 w-11 rounded-full text-lg font-bold disabled:opacity-40" aria-label="Une personne de moins" disabled={people <= 1} onClick={() => setServings(Math.max(1, people - 1))}>−</button>
@@ -154,6 +190,9 @@ export default function RecipeDetail() {
               })}
             </ul>
             {omit.length > 0 && <p className="mt-2 text-sm text-terra-700">Barré : ingrédient facultatif retiré selon vos préférences.</p>}
+            <Button variant="secondary" className="mt-4 w-full print:hidden" onClick={addIngredients}>
+              <ShoppingBasket className="h-4 w-4" aria-hidden /> Ajouter les ingrédients aux courses
+            </Button>
 
             <div className="mt-6 rounded-panel bg-terra-50 p-5">
               <h3 className="flex items-center gap-2 font-bold"><AlertTriangle className="h-4 w-4 text-terra-700" aria-hidden /> Allergènes</h3>
@@ -219,9 +258,53 @@ export default function RecipeDetail() {
             <Notice className="mt-5" tone="warn">
               Recette de démonstration en attente de validation éditoriale : quantités, durées et étapes peuvent évoluer.
             </Notice>
+            <GoodToKnow recipe={r} />
           </section>
         </div>
       )}
+
+      <section aria-labelledby="ma-note" className="mt-12 grid gap-6 rounded-photo bg-white p-5 sm:p-7 lg:grid-cols-[1fr_1.4fr] print:hidden">
+        <div>
+          <h2 id="ma-note" className="text-xl font-extrabold text-olive-800">Ma note</h2>
+          <p className="mt-1 text-sm text-ink-500">Privée : visible seulement par vous.</p>
+          <RatingStars value={app.notes[r.id]?.rating ?? null} onChange={(rating) => app.setNote(r.id, { rating })} />
+        </div>
+        <Field label="Note personnelle" htmlFor="recipe-note" hint="Vos ajustements : un peu moins de piment, cuisson plus longue…">
+          <Textarea
+            id="recipe-note"
+            rows={3}
+            maxLength={1000}
+            defaultValue={app.notes[r.id]?.note ?? ''}
+            onBlur={(e) => { if (e.target.value !== (app.notes[r.id]?.note ?? '')) { app.setNote(r.id, { note: e.target.value }); toast('Note enregistrée.', 'success'); } }}
+          />
+        </Field>
+      </section>
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm text-ink-500 print:hidden">
+        <p>
+          {r.authorName ?? 'Équipe MonMenu'}
+          {r.updatedAt ? `, mise à jour le ${formatDay(r.updatedAt.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}.
+          {' '}Statut : {r.editorialStatus === 'validated' ? 'recette validée' : 'en cours de validation éditoriale'}.
+        </p>
+        <button type="button" onClick={() => setReporting(true)} className="press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-semibold text-ink-700 hover:bg-sand">
+          <Flag className="h-4 w-4" aria-hidden /> Signaler une erreur
+        </button>
+      </div>
+
+      {similar.length > 0 && (
+        <section aria-labelledby="similaires" className="mt-14 print:hidden">
+          <h2 id="similaires" className="mb-4 text-2xl font-extrabold text-olive-800">Plats similaires</h2>
+          <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-4">
+            {similar.map((x) => (
+              <div key={x.id} className="w-[44%] shrink-0 snap-start sm:w-auto">
+                <RecipeCard recipe={x} compact />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <ReportError open={reporting} onClose={() => setReporting(false)} recipe={r} />
 
       <AddToPlan open={adding} onClose={() => setAdding(false)} recipeId={r.id} defaultSlot={r.slots[0] ?? 'lunch'} />
     </article>
@@ -270,6 +353,106 @@ function AddToPlan({ open, onClose, recipeId, defaultSlot }: { open: boolean; on
           >
             Placer dans le menu
           </Button>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function GoodToKnow({ recipe: r }: { recipe: Recipe }) {
+  const storage = storageAdvice(r);
+  const equipment = (r.equipment ?? []).map((e) => e.split('|').map((x) => EQUIPMENT_LABEL[x as EquipmentId] ?? x).join(' ou '));
+  return (
+    <div className="mt-8 space-y-5">
+      <h2 className="text-xl font-extrabold text-olive-800">Bon à savoir</h2>
+      {r.history && (
+        <div>
+          <h3 className="font-bold">Histoire du plat</h3>
+          <p className="mt-1 leading-relaxed text-ink-700">{r.history}</p>
+        </div>
+      )}
+      <div>
+        <h3 className="font-bold">Matériel</h3>
+        <p className="mt-1 text-ink-700">{equipment.length ? `Ustensiles courants, plus : ${equipment.join(', ').toLowerCase()}.` : 'Ustensiles courants : une marmite ou une poêle, un couteau, une planche.'}</p>
+      </div>
+      <div>
+        <h3 className="font-bold">Conservation et réchauffage</h3>
+        <p className="mt-1 leading-relaxed text-ink-700">{storage.text}</p>
+        {storage.general && <p className="mt-1 text-xs text-ink-500">Conseil général d’hygiène alimentaire, pas spécifique à cette recette.</p>}
+      </div>
+    </div>
+  );
+}
+
+function RatingStars({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  return (
+    <div className="mt-3 flex items-center gap-1" role="group" aria-label="Ma note sur 5">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          aria-pressed={value !== null && n <= value}
+          aria-label={`${n} sur 5`}
+          onClick={() => onChange(value === n ? null : n)}
+          className="press grid h-11 w-11 place-items-center rounded-full hover:bg-sand"
+        >
+          <Star className={`h-6 w-6 ${value !== null && n <= value ? 'fill-terra-500 text-terra-600' : 'text-ink-500'}`} aria-hidden />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ReportError({ open, onClose, recipe }: { open: boolean; onClose: () => void; recipe: Recipe }) {
+  const { repo } = useContent();
+  const { session } = useAuth();
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [replyTo, setReplyTo] = useState(session?.email ?? '');
+  const [message, setMessage] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const available = isSupabaseConfigured && repo.mode === 'supabase';
+
+  const send = async () => {
+    setError(null);
+    if (!name.trim()) return setError('Indiquez votre prénom ou votre nom.');
+    if (replyTo.trim().length < 3) return setError('Indiquez un e-mail ou un numéro pour qu’on puisse vous répondre.');
+    if (message.trim().length < SUPPORT_LIMITS.messageMin) return setError('Décrivez l’erreur en quelques mots (10 caractères au moins).');
+    if (!consent) return setError('Cochez la case pour accepter que vos coordonnées servent à vous répondre.');
+    setSending(true);
+    try {
+      await repo.sendSupportRequest({ name, replyTo, topic: 'contenu', message: `Recette « ${recipe.name} » (${recipe.id}) : ${message}` });
+      toast('Signalement envoyé. Merci, l’équipe va vérifier la recette.', 'success');
+      setMessage('');
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'L’envoi a échoué. Réessayez.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Signaler une erreur">
+      {!available ? (
+        <div className="space-y-4">
+          <p>Dans cette version de démonstration, les signalements ne peuvent pas être envoyés depuis l’application.</p>
+          <Link to="/contact" className={btn('primary')} onClick={onClose}>Voir les autres moyens de contact</Link>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm text-ink-700">Une quantité, une étape, une photo qui ne correspond pas au plat ? Dites-nous ce qui ne va pas.</p>
+          <Field label="Votre nom" htmlFor="rep-name"><Input id="rep-name" value={name} maxLength={SUPPORT_LIMITS.name} autoComplete="name" onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="E-mail ou WhatsApp pour vous répondre" htmlFor="rep-reply"><Input id="rep-reply" value={replyTo} maxLength={SUPPORT_LIMITS.replyTo} onChange={(e) => setReplyTo(e.target.value)} /></Field>
+          <Field label="L’erreur" htmlFor="rep-msg"><Textarea id="rep-msg" rows={4} value={message} maxLength={1500} onChange={(e) => setMessage(e.target.value)} /></Field>
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-olive-500" />
+            J’accepte que ces coordonnées servent uniquement à me répondre au sujet de ce signalement.
+          </label>
+          {error && <p role="alert" className="text-sm font-semibold text-terra-700">{error}</p>}
+          <Button className="w-full" disabled={sending} onClick={send}>{sending ? 'Envoi…' : 'Envoyer le signalement'}</Button>
         </div>
       )}
     </Sheet>

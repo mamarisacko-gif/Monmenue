@@ -13,7 +13,9 @@ import type { HealthArticle, HouseholdPreferences, MealPlan, Recipe } from '../s
 
 const prefs = (p: Partial<HouseholdPreferences> = {}): HouseholdPreferences => ({
   country: 'ML', language: 'fr', householdSize: 4, cuisines: [], weeklyBudget: null, maxMinutes: 180,
-  avoidIngredients: [], diets: [], onboarded: true, ...p,
+  avoidIngredients: [], diets: [], onboarded: true,
+  adults: null, children: null, mealSlots: ['breakfast', 'lunch', 'dinner'], planDays: 7, skill: null, equipment: null, allergies: [], currency: null,
+  ...p,
 });
 const byId = new Map(DEMO_RECIPES.map((r) => [r.id, r]));
 const START = '2027-01-04';
@@ -172,7 +174,7 @@ describe('liste de courses', () => {
   it('classe les articles par rayon', () => {
     const r = byId.get('thieboudienne')!;
     const items = aggregateIngredients(planOf([r]), byId, { householdSize: 4 });
-    expect(items.find((i) => i.ingredientId === 'poisson')?.category).toBe('viandes_poissons');
+    expect(items.find((i) => i.ingredientId === 'poisson')?.category).toBe('poissons');
     expect(items.find((i) => i.ingredientId === 'carotte')?.category).toBe('legumes');
     expect(items.find((i) => i.ingredientId === 'riz_brise')?.category).toBe('cereales');
   });

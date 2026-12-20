@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Clock, Lock, LockOpen, RefreshCw, ListPlus, AlertCircle, MapPin } from 'lucide-react';
+import { Clock, Lock, LockOpen, RefreshCw, ListPlus, AlertCircle, MapPin, MoreHorizontal, CircleSlash } from 'lucide-react';
 import type { MealSlot, PlanItem, Recipe } from '../lib/types';
 import { RecipeVisual } from './RecipeVisual';
 import { SLOT_LABEL } from '../data/reference';
@@ -13,6 +13,11 @@ interface Props {
   onReplace?: () => void;
   onToggleLock?: () => void;
   onPick?: () => void;
+  /** Ouvre les autres actions (déplacer, copier, retirer). */
+  onMore?: () => void;
+  /** Assouplir la contrainte qui empêche de proposer un plat. */
+  onRelax?: () => void;
+  relaxLabel?: string;
   /** hero : le repas principal de l'écran, photo pleine largeur. large : carte photo. row : ligne compacte. */
   variant?: 'hero' | 'large' | 'row';
   priority?: boolean;
@@ -37,22 +42,32 @@ function Meta({ recipe, light }: { recipe: Recipe; light?: boolean }) {
   );
 }
 
-export function MealCard({ slot, item, recipe, onReplace, onToggleLock, onPick, variant = 'large', priority, stretch = false }: Props) {
+export function MealCard({ slot, item, recipe, onReplace, onToggleLock, onPick, onMore, onRelax, relaxLabel, variant = 'large', priority, stretch = false }: Props) {
   if (!recipe) {
+    const removed = item.removed;
     return (
-      <div className={`flex gap-3 rounded-panel bg-sand p-4 ${variant === 'row' ? 'items-center' : 'flex-col'}`}>
+      <div className={`flex flex-col gap-3 rounded-panel p-4 ${removed ? 'border-2 border-dashed border-ink/15' : 'bg-sand'}`}>
         <div className="flex min-w-0 items-start gap-2.5 text-sm text-ink-700">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-terra-700" aria-hidden />
+          {removed ? <CircleSlash className="mt-0.5 h-4 w-4 shrink-0 text-ink-500" aria-hidden /> : <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-terra-700" aria-hidden />}
           <div className="min-w-0">
-            <p className="font-semibold text-ink">{SLOT_LABEL[slot]} : aucune recette ne convient</p>
-            <p className="text-ink-500">{item.unmetReason ?? 'Ce repas n’a pas encore été proposé.'}</p>
+            <p className="font-semibold text-ink">{removed ? `${SLOT_LABEL[slot]} : pas de repas prévu` : `${SLOT_LABEL[slot]} : aucune recette ne convient`}</p>
+            <p className="text-ink-500">
+              {removed ? 'Ce repas n’est pas prévu : il reste vide quand vous recomposez le menu. Vous pouvez y mettre une recette.' : item.unmetReason ?? 'Ce repas n’a pas encore été proposé.'}
+            </p>
           </div>
         </div>
-        {onPick && (
-          <button type="button" onClick={onPick} className="press self-start rounded-full bg-cream px-4 py-2 text-sm font-semibold text-olive-800">
-            Choisir une recette
-          </button>
-        )}
+        <div className="flex flex-wrap gap-2 print:hidden">
+          {onRelax && relaxLabel && (
+            <button type="button" onClick={onRelax} className="press min-h-11 rounded-full bg-olive-800 px-4 text-sm font-semibold text-cream">
+              {relaxLabel}
+            </button>
+          )}
+          {onPick && (
+            <button type="button" onClick={onPick} className="press min-h-11 rounded-full bg-cream px-4 text-sm font-semibold text-olive-800 ring-1 ring-ink/10">
+              Choisir une recette
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -72,7 +87,7 @@ export function MealCard({ slot, item, recipe, onReplace, onToggleLock, onPick, 
         </Link>
         {/* Sous 400 px, les actions passent sous le nom du plat pour lui laisser toute la largeur. */}
         <div className="flex shrink-0 items-center gap-1.5 max-[399px]:col-span-2 max-[399px]:justify-end print:hidden">
-          <Actions slot={slot} item={item} onReplace={onReplace} onToggleLock={onToggleLock} onPick={onPick} compact />
+          <Actions slot={slot} item={item} onReplace={onReplace} onToggleLock={onToggleLock} onPick={onPick} onMore={onMore} compact />
         </div>
       </div>
     );
@@ -91,7 +106,7 @@ export function MealCard({ slot, item, recipe, onReplace, onToggleLock, onPick, 
           </span>
         </Link>
         <div className="flex flex-wrap items-center gap-2 p-3 sm:p-4 print:hidden">
-          <Actions slot={slot} item={item} onReplace={onReplace} onToggleLock={onToggleLock} onPick={onPick} />
+          <Actions slot={slot} item={item} onReplace={onReplace} onToggleLock={onToggleLock} onPick={onPick} onMore={onMore} />
         </div>
       </article>
     );
@@ -109,14 +124,14 @@ export function MealCard({ slot, item, recipe, onReplace, onToggleLock, onPick, 
           <span className="mt-1 block"><Meta recipe={recipe} /></span>
         </Link>
         <div className="mt-auto flex flex-wrap gap-1.5 print:hidden">
-          <Actions slot={slot} item={item} onReplace={onReplace} onToggleLock={onToggleLock} onPick={onPick} compact />
+          <Actions slot={slot} item={item} onReplace={onReplace} onToggleLock={onToggleLock} onPick={onPick} onMore={onMore} compact />
         </div>
       </div>
     </article>
   );
 }
 
-function Actions({ slot, item, onReplace, onToggleLock, onPick, compact }: Pick<Props, 'slot' | 'item' | 'onReplace' | 'onToggleLock' | 'onPick'> & { compact?: boolean }) {
+function Actions({ slot, item, onReplace, onToggleLock, onPick, onMore, compact }: Pick<Props, 'slot' | 'item' | 'onReplace' | 'onToggleLock' | 'onPick' | 'onMore'> & { compact?: boolean }) {
   const pill = 'press inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold';
   const icon = 'press grid h-11 w-11 shrink-0 place-items-center rounded-full';
   return (
@@ -151,6 +166,11 @@ function Actions({ slot, item, onReplace, onToggleLock, onPick, compact }: Pick<
           className={`${icon} ${item.locked ? 'bg-terra-500 text-ink' : 'bg-sand text-ink-700 hover:bg-sand-300'}`}
         >
           {item.locked ? <Lock className="h-4 w-4" aria-hidden /> : <LockOpen className="h-4 w-4" aria-hidden />}
+        </button>
+      )}
+      {onMore && (
+        <button type="button" onClick={onMore} aria-label={`Autres actions pour le ${slotWord(slot)} : déplacer, copier, retirer`} title="Déplacer, copier ou retirer" className={`${icon} bg-sand text-ink-700 hover:bg-sand-300`}>
+          <MoreHorizontal className="h-4 w-4" aria-hidden />
         </button>
       )}
     </>

@@ -1,8 +1,9 @@
 import { currentSiteUrl } from '../lib/site';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
-  CurrencyCode, Feature, HouseholdPreferences, MealPlan, NotificationPreferences, PlanTier, Recipe, Role, ShoppingList,
+  CurrencyCode, Feature, HouseholdPreferences, MealPlan, NotificationPreferences, PantryItem, PlanTier, Recipe, RecipeNote, Role, ShoppingList,
 } from '../lib/types';
+import { normalizeCategory } from '../lib/shopping';
 import type { PriceBook, PriceEntry } from '../lib/prices';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { hasFeature } from '../lib/entitlements';
@@ -27,6 +28,8 @@ interface AuthValue {
   signUp(email: string, password: string, meta: { country: string; language: string; marketing: boolean }): Promise<{ needsConfirmation: boolean }>;
   signOut(): Promise<void>;
   resetPassword(email: string): Promise<void>;
+  /** Renvoie le lien de confirmation d'inscription (compte non vérifié). */
+  resendConfirmation(email: string): Promise<void>;
   /** Vrai après ouverture d'un lien de réinitialisation : l'utilisateur doit choisir un nouveau mot de passe. */
   recovery: boolean;
   updatePassword(password: string): Promise<void>;
@@ -100,6 +103,11 @@ function AuthProvider({ children }: { children: ReactNode }) {
     async resetPassword(email) {
       if (!supabase) throw new Error('Serveur non configuré.');
       const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: currentSiteUrl('mot-de-passe') });
+      if (error) throw new Error(frenchAuthError(error.message));
+    },
+    async resendConfirmation(email) {
+      if (!supabase) throw new Error('Serveur non configuré.');
+      const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: currentSiteUrl('app') } });
       if (error) throw new Error(frenchAuthError(error.message));
     },
     recovery,
@@ -185,13 +193,16 @@ export interface UserState {
   shoppingList: ShoppingList | null;
   prices: PriceBook;
   notifications: NotificationPreferences;
-  pantry: string[];
+  pantry: PantryItem[];
+  /** Notes et appréciations personnelles par recette (jamais publiées). */
+  notes: Record<string, RecipeNote>;
   inbox: InboxItem[];
   consents: { termsAt: string | null; privacyAt: string | null };
 }
 
 export const DEFAULT_PREFS: HouseholdPreferences = {
   country: 'ML', language: 'fr', householdSize: 4, cuisines: [], weeklyBudget: null, maxMinutes: 90, avoidIngredients: [], diets: [], onboarded: false,
+  adults: null, children: null, mealSlots: ['breakfast', 'lunch', 'dinner'], planDays: 7, skill: null, equipment: null, allergies: [], currency: null,
 };
 export const DEFAULT_NOTIFS: NotificationPreferences = {
   consentGivenAt: null,
@@ -200,11 +211,12 @@ export const DEFAULT_NOTIFS: NotificationPreferences = {
 };
 const EMPTY: UserState = {
   prefs: DEFAULT_PREFS, favorites: [], currentPlan: null, dailyPlan: null, savedPlans: [], shoppingList: null, prices: {},
-  notifications: DEFAULT_NOTIFS, pantry: [], inbox: [], consents: { termsAt: null, privacyAt: null },
+  notifications: DEFAULT_NOTIFS, pantry: [], notes: {}, inbox: [], consents: { termsAt: null, privacyAt: null },
 };
 const STATE_KEY = 'monmenu.state.v1';
 
-type Slice = 'prefs' | 'favorites' | 'currentPlan' | 'savedPlans' | 'shoppingList' | 'prices' | 'notifications';
+type Slice = 'prefs' | 'favorites' | 'currentPlan' | 'savedPlans' | 'shoppingList' | 'prices' | 'notifications' | 'pantry' | 'notes';
+const SLICES: Slice[] = ['prefs', 'favorites', 'currentPlan', 'savedPlans', 'shoppingList', 'prices', 'notifications', 'pantry', 'notes'];
 
 interface AppValue extends UserState {
   update(patch: Partial<UserState> | ((s: UserState) => Partial<UserState>)): void;
@@ -214,7 +226,12 @@ interface AppValue extends UserState {
   savePlan(plan: MealPlan): void;
   deletePlan(id: string): void;
   pushInbox(item: Omit<InboxItem, 'id' | 'createdAt' | 'read'>): void;
+  setNote(recipeId: string, patch: Partial<Omit<RecipeNote, 'updatedAt'>>): void;
   resetLocal(): void;
+  /** Nouveau compte créé après un usage sans compte : proposer de transférer les données locales. */
+  transferOffer: boolean;
+  acceptTransfer(): void;
+  declineTransfer(): void;
   currency: CurrencyCode | null;
   zone: 'fcfa' | 'europe' | 'other';
   tier: PlanTier;
@@ -231,10 +248,33 @@ function loadState(): UserState {
     const raw = localStorage.getItem(STATE_KEY);
     if (!raw) return EMPTY;
     const s = JSON.parse(raw);
-    return { ...EMPTY, ...s, prefs: { ...DEFAULT_PREFS, ...s.prefs }, notifications: { ...DEFAULT_NOTIFS, ...s.notifications } };
+    return {
+      ...EMPTY, ...s,
+      prefs: { ...DEFAULT_PREFS, ...s.prefs },
+      notifications: { ...DEFAULT_NOTIFS, ...s.notifications },
+      pantry: normalizePantry(s.pantry),
+      notes: s.notes && typeof s.notes === 'object' ? s.notes : {},
+      shoppingList: s.shoppingList
+        ? { ...s.shoppingList, items: (s.shoppingList.items ?? []).map((i: ShoppingList['items'][number]) => ({ ...i, category: normalizeCategory(i) })) }
+        : null,
+    };
   } catch {
     return EMPTY;
   }
+}
+
+/** Le frigo était une simple liste d'identifiants avant la phase 2. */
+function normalizePantry(raw: unknown): PantryItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((x) => (typeof x === 'string' ? { ingredientId: x } : x))
+    .filter((x): x is PantryItem => Boolean(x && typeof x === 'object' && typeof (x as PantryItem).ingredientId === 'string'));
+}
+
+/** Des données locales méritent-elles d'être transférées vers un nouveau compte ? */
+function hasLocalData(s: UserState): boolean {
+  return s.prefs.onboarded || s.favorites.length > 0 || Boolean(s.currentPlan) || s.savedPlans.length > 0
+    || Boolean(s.shoppingList?.items.length) || s.pantry.length > 0 || Object.keys(s.notes).length > 0;
 }
 
 function UserProvider({ children }: { children: ReactNode }) {
@@ -244,6 +284,7 @@ function UserProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<UserState>(loadState);
   const [tier, setTier] = useState<PlanTier>('free');
   const [syncStatus, setSyncStatus] = useState<AppValue['syncStatus']>(isSupabaseConfigured ? 'synced' : 'local');
+  const [transferOffer, setTransferOffer] = useState(false);
   const dirty = useRef(new Set<Slice>());
   const pulled = useRef<string | null>(null);
   const stateRef = useRef(state);
@@ -253,7 +294,7 @@ function UserProvider({ children }: { children: ReactNode }) {
 
   const markDirty = (patch: Partial<UserState>) => {
     (Object.keys(patch) as (keyof UserState)[]).forEach((k) => {
-      if (['prefs', 'favorites', 'currentPlan', 'savedPlans', 'shoppingList', 'prices', 'notifications'].includes(k)) dirty.current.add(k as Slice);
+      if ((SLICES as string[]).includes(k)) dirty.current.add(k as Slice);
     });
   };
 
@@ -277,7 +318,7 @@ function UserProvider({ children }: { children: ReactNode }) {
           .eq('user_id', session.userId).eq('status', 'active').gt('current_period_end', new Date().toISOString());
         setTier(subs?.some((s) => s.tier === 'family') ? 'family' : subs?.length ? 'premium' : 'free');
         const local = stateRef.current;
-        if (remote.prefs?.onboarded || !local.prefs.onboarded) {
+        if (remote.prefs?.onboarded || !hasLocalData(local)) {
           // Le serveur fait foi : on remplace les données locales.
           setState((s) => ({
             ...s,
@@ -288,11 +329,12 @@ function UserProvider({ children }: { children: ReactNode }) {
             shoppingList: remote.shoppingList,
             notifications: remote.notifications ?? s.notifications,
             prices: remote.prices,
+            pantry: remote.pantry,
+            notes: remote.notes,
           }));
         } else {
-          // Nouveau compte créé après une exploration en invité : on envoie les données locales.
-          (['prefs', 'favorites', 'currentPlan', 'savedPlans', 'shoppingList', 'prices', 'notifications'] as Slice[]).forEach((k) => dirty.current.add(k));
-          toast('Vos préférences et menus ont été rattachés à votre compte.', 'success');
+          // Nouveau compte créé après un usage sans compte : on propose le transfert, sans l'imposer.
+          setTransferOffer(true);
         }
         setSyncStatus('synced');
       } catch (e) {
@@ -317,6 +359,8 @@ function UserProvider({ children }: { children: ReactNode }) {
           if (slice === 'favorites') await sync.pushFavorites(uidv, s.favorites);
           if (slice === 'notifications') await sync.pushNotifications(uidv, s.notifications);
           if (slice === 'prices') await sync.pushPrices(uidv, s.prices);
+          if (slice === 'pantry') await sync.pushPantry(uidv, s.pantry);
+          if (slice === 'notes') await sync.pushNotes(uidv, s.notes);
           if (slice === 'currentPlan' && s.currentPlan) {
             const p = await sync.pushPlan(uidv, s.currentPlan, true);
             if (p.id !== s.currentPlan.id) setState((st) => ({ ...st, currentPlan: { ...st.currentPlan!, id: p.id } }));
@@ -353,8 +397,9 @@ function UserProvider({ children }: { children: ReactNode }) {
     setPrice: (ingredientId, entry) =>
       update((s) => {
         const prices = { ...s.prices };
-        if (!entry || !country?.currency) delete prices[ingredientId];
-        else prices[ingredientId] = { ...entry, currency: country.currency, updatedAt: new Date().toISOString() };
+        const cur = s.prefs.currency ?? country?.currency;
+        if (!entry || !cur) delete prices[ingredientId];
+        else prices[ingredientId] = { ...entry, currency: cur, updatedAt: new Date().toISOString() };
         return { prices };
       }),
     savePlan: (plan) =>
@@ -369,9 +414,29 @@ function UserProvider({ children }: { children: ReactNode }) {
       update((s) => ({ savedPlans: s.savedPlans.filter((p) => p.id !== id) }));
       if (supabase && session && id !== stateRef.current.currentPlan?.id) void sync.deleteRemotePlan(id).catch(console.error);
     },
+    setNote: (recipeId, patch) =>
+      update((s) => {
+        const prev = s.notes[recipeId] ?? { rating: null, note: '', updatedAt: '' };
+        const next = { ...prev, ...patch, updatedAt: new Date().toISOString() };
+        const notes = { ...s.notes };
+        if (next.rating === null && !next.note.trim()) delete notes[recipeId];
+        else notes[recipeId] = next;
+        return { notes };
+      }),
+    transferOffer,
+    acceptTransfer: () => {
+      SLICES.forEach((k) => dirty.current.add(k));
+      setTransferOffer(false);
+      toast('Vos préférences, menus et listes sont maintenant enregistrés sur votre compte.', 'success');
+    },
+    declineTransfer: () => {
+      setTransferOffer(false);
+      setState((s) => ({ ...EMPTY, inbox: s.inbox, consents: s.consents }));
+      toast('Votre compte démarre vide. Les données de cet appareil ont été effacées.');
+    },
     pushInbox: (item) => update((s) => ({ inbox: [{ ...item, id: uid(), createdAt: new Date().toISOString(), read: false }, ...s.inbox].slice(0, 50) })),
     resetLocal: () => { localStorage.removeItem(STATE_KEY); setState(EMPTY); },
-    currency: country?.currency ?? null,
+    currency: state.prefs.currency ?? country?.currency ?? null,
     zone: country?.zone ?? 'other',
     tier,
     previewUnlock,

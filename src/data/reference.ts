@@ -1,4 +1,4 @@
-import type { CuisineId, CurrencyCode, Diet, HealthSection, MealSlot, RecipeCategory, ShelfCategory, Allergen } from '../lib/types';
+import type { CuisineId, CurrencyCode, Diet, EquipmentId, HealthSection, MealSlot, RecipeCategory, ShelfCategory, SkillLevel, Allergen } from '../lib/types';
 
 export const CUISINES: { id: CuisineId; label: string; countries: string }[] = [
   { id: 'mali', label: 'Malienne', countries: 'Mali' },
@@ -69,12 +69,29 @@ export const CATEGORY_LABEL: Record<RecipeCategory, string> = {
 export const SHELF_LABEL: Record<ShelfCategory, string> = {
   legumes: 'Légumes',
   fruits: 'Fruits',
-  viandes_poissons: 'Viandes et poissons',
-  cereales: 'Céréales et légumineuses',
+  cereales: 'Céréales et féculents',
+  legumineuses: 'Légumineuses',
+  viandes: 'Viandes',
+  poissons: 'Poissons et fruits de mer',
   produits_laitiers: 'Produits laitiers et œufs',
-  condiments: 'Condiments et autres',
+  condiments: 'Condiments et épices',
+  boissons: 'Boissons',
+  autres: 'Autres',
 };
-export const SHELF_ORDER: ShelfCategory[] = ['legumes', 'fruits', 'viandes_poissons', 'cereales', 'produits_laitiers', 'condiments'];
+export const SHELF_ORDER: ShelfCategory[] = [
+  'legumes', 'fruits', 'cereales', 'legumineuses', 'viandes', 'poissons', 'produits_laitiers', 'condiments', 'boissons', 'autres',
+];
+
+export const EQUIPMENT_LABEL: Record<EquipmentId, string> = { four: 'Four', mixeur: 'Mixeur', gril: 'Gril, braise ou barbecue' };
+export const EQUIPMENT_IDS: EquipmentId[] = ['four', 'mixeur', 'gril'];
+
+export const SKILL_LABEL: Record<SkillLevel, string> = { debutant: 'Je débute', intermediaire: 'Je me débrouille', confirme: 'Je cuisine souvent' };
+
+/** Grande région culinaire, déduite de la cuisine. */
+export const CUISINE_REGION: Record<CuisineId, string> = {
+  mali: 'Afrique de l’Ouest', senegal: 'Afrique de l’Ouest', cote_ivoire: 'Afrique de l’Ouest',
+  afrique_centrale: 'Afrique centrale', maghreb: 'Afrique du Nord', europe: 'Europe',
+};
 
 export const DIET_LABEL: Record<Diet, string> = {
   vegetarien: 'Végétarien', vegan: 'Végétalien', sans_porc: 'Sans porc', pescetarien: 'Pescétarien', sans_gluten: 'Sans gluten', sans_lactose: 'Sans lactose',

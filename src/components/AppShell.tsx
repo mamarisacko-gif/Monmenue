@@ -1,7 +1,7 @@
 import { NavLink, Outlet, Link, useLocation } from 'react-router-dom';
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Home, CalendarDays, BookOpen, ShoppingBasket, HeartPulse, Store, Refrigerator, Heart, User, Shield, Bell, BadgePercent, CloudOff, CircleUser, MessageCircle } from 'lucide-react';
-import { Logo, btn } from './ui';
+import { Button, Logo, Sheet, btn } from './ui';
 import { useApp, useAuth } from '../state/AppProvider';
 import { isStaff } from '../lib/permissions';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -95,6 +95,7 @@ export function AppShell() {
           <div className="hidden justify-end px-10 pt-6 lg:flex print:hidden">
             <BellLink unread={unread} />
           </div>
+          <TransferPrompt />
           <main id="contenu" className="mx-auto max-w-[1180px] px-4 pt-4 sm:px-6 lg:px-10 lg:pb-14 lg:pt-0" style={{ paddingBottom: 'calc(6.5rem + env(safe-area-inset-bottom, 0px))' }}>
             <PageErrorBoundary>
               <Suspense fallback={<div className="min-h-[60vh]" role="status" aria-label="Chargement" />}>
@@ -193,5 +194,34 @@ export function MoreMenu() {
         </Link>
       )}
     </div>
+  );
+}
+
+/**
+ * À la première connexion d'un compte vide, on PROPOSE de garder les données de cet appareil (jamais d'envoi automatique).
+ */
+function TransferPrompt() {
+  const app = useApp();
+  const [later, setLater] = useState(false);
+  const open = app.transferOffer && !later;
+  const plans = app.savedPlans.length + (app.currentPlan ? 1 : 0);
+  return (
+    <Sheet open={open} onClose={() => setLater(true)} title="Garder les données de cet appareil ?">
+      <p className="text-ink-700">
+        Vous avez utilisé MonMenu sans compte sur cet appareil. Voulez-vous enregistrer ces données sur votre compte pour les retrouver partout ?
+      </p>
+      <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-700">
+        <li>vos préférences (foyer, cuisines, allergies, budget)</li>
+        {plans > 0 && <li>{plans} menu{plans > 1 ? 's' : ''}</li>}
+        {app.favorites.length > 0 && <li>{app.favorites.length} favori{app.favorites.length > 1 ? 's' : ''}</li>}
+        {app.shoppingList?.items.length ? <li>votre liste de courses</li> : null}
+        {app.pantry.length > 0 && <li>le contenu de votre frigo</li>}
+      </ul>
+      <div className="mt-6 flex flex-col gap-2">
+        <Button onClick={app.acceptTransfer}>Garder sur mon compte</Button>
+        <Button variant="ghost" onClick={app.declineTransfer}>Non, démarrer avec un compte vide</Button>
+      </div>
+      <p className="mt-3 text-xs text-ink-500">« Démarrer avec un compte vide » efface les données de cet appareil. Fermer cette fenêtre ne change rien : la question reviendra.</p>
+    </Sheet>
   );
 }
